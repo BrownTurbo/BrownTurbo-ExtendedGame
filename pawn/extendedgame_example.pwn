@@ -877,7 +877,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         new sComp[32], sCol[32];
         if (!sscanf_two_strings(params, sComp, sCol)) {
             SendClientMessage(playerid, 0xFF0000AA, "Usage: /hudcol [component_id] [hex_colour]");
-            SendClientMessage(playerid, 0xFFFF00AA, "  Components: 1=Ammo, 2=Icon, 4=Health, 8=Oxygen, 16=Armour, 32=Radar, 64=Crosshair, 128=Money, 256=LaserDot, 512=Wanted, 1024=Radio, 2048=Tuning, 4096=Clock");
+            SendClientMessage(playerid, 0xFFFF00AA, "  Components: 1=Ammo, 2=Icon, 4=Health, 8=Oxygen, 16=Armour, 32=Radar, 64=Crosshair, 128=Money, 256=LaserDot, 512=Wanted, 1024=Radio, 2048=Tuning, 4096=Clock, 8192=DollarSymbol");
             SendClientMessage(playerid, 0xFFFF00AA, "  Example: /hudcol 4 0xFF0000FF (sets health bar red)");
             return 1;
         }

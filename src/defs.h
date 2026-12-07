@@ -170,6 +170,7 @@ constexpr uint32_t HUD_COMPONENT_RADIO        = 1024;
 constexpr uint32_t HUD_COMPONENT_RADIO_TUNING = 2048;
 constexpr uint32_t HUD_COMPONENT_CLOCK        = 4096;
 constexpr uint32_t HUD_COMPONENT_ALL          = 0x1FFF; // 8191
+constexpr uint32_t HUD_COMPONENT_MONEY_SYMBOL = 8192;   // Color-only flag for '$' symbol in money bar
 
 // Pause Menu Event Types
 constexpr uint8_t PAUSE_MENU_EVENT_OPEN       = 1;

@@ -13,6 +13,7 @@
 #include <game_sa/CHud.h>
 #include <game_sa/CHudColours.h>
 #include <game_sa/CAERadioTrackManager.h>
+#include <game_sa/CFont.h>
 #include <game_sa/CClouds.h>
 #include <game_sa/CWaterLevel.h>
 #include <game_sa/CWeapon.h>
@@ -115,6 +116,7 @@ struct HUDColoursOverride {
     uint32_t radarColor      = 0;
     uint32_t crosshairColor  = 0;
     uint32_t moneyColor      = 0;
+    uint32_t moneySymbolColor= 0;
     uint32_t laserDotColor   = 0;
     uint32_t wantedColor     = 0;
     uint32_t radioColor      = 0;
@@ -284,7 +286,7 @@ static void keep_byte(uintptr_t address, bool targetState, bool& currentState) {
 }
 
 // Real callees of the hooked CALL sites (captured at install time, never assumed)
-static uintptr_t s_dwOrigWanted = 0, s_dwOrigRadio = 0, s_dwOrigRadioTuning = 0, s_dwOrigClock = 0;
+static uintptr_t s_dwOrigWanted = 0, s_dwOrigRadio = 0, s_dwOrigRadioTuning = 0, s_dwOrigClock = 0, s_dwOrigMoneyPrint = 0;
 static uintptr_t s_dwOrigMoonA = 0, s_dwOrigMoonB = 0;
 
 // Resolves the callee of an `E8 rel32` call site (0 if the site is not a CALL).
@@ -675,6 +677,69 @@ __declspec(naked) static void ThunkClockColour()
         push s_dwRetClock
         ret
 	}
+}
+
+// Intercepts CFont::PrintString at 0x58F607 (CHud::DrawPlayerInfo money draw) to tint only the '$' symbol
+static void __cdecl Hooked_PrintMoneyString(float x, float y, const char* text)
+{
+    using PrintString_t = void(__cdecl*)(float, float, const char*);
+    auto origPrint = s_dwOrigMoneyPrint
+        ? reinterpret_cast<PrintString_t>(s_dwOrigMoneyPrint)
+        : &CFont::PrintString;
+
+    if (!text || g_HUDColours.moneySymbolColor == 0) {
+        origPrint(x, y, text);
+        return;
+    }
+
+    const char* dollarPos = std::strchr(text, '$');
+    if (!dollarPos) {
+        origPrint(x, y, text);
+        return;
+    }
+
+    const CRGBA digitsColor = *CFont::m_Color;
+    const uint32_t col = g_HUDColours.moneySymbolColor;
+    const uint8_t symAlpha = static_cast<uint8_t>(col & 0xFF);
+    const uint8_t effectiveAlpha = static_cast<uint8_t>(
+        (static_cast<uint16_t>(symAlpha) * static_cast<uint16_t>(digitsColor.a)) / 255U
+    );
+
+    const char* digitsPart = dollarPos + 1;
+    float xCursor = x;
+
+    // Money text uses ALIGN_RIGHT; draw digits at x first, then '$' to their left.
+    if (digitsPart[0] != '\0') {
+        *CFont::m_Color = digitsColor;
+        origPrint(xCursor, y, digitsPart);
+        xCursor -= CFont::GetStringWidth(digitsPart, false, false);
+    }
+
+    if (effectiveAlpha > 0) {
+        *CFont::m_Color = CRGBA(
+            static_cast<uint8_t>((col >> 24) & 0xFF),
+            static_cast<uint8_t>((col >> 16) & 0xFF),
+            static_cast<uint8_t>((col >> 8) & 0xFF),
+            effectiveAlpha
+        );
+        char symStr[2] = { '$', '\0' };
+        origPrint(xCursor, y, symStr);
+    }
+
+    // Preserve '-' sign on negative balances (e.g. "-$0000100") in digits color.
+    if (dollarPos > text) {
+        const size_t prefixLen = static_cast<size_t>(dollarPos - text);
+        if (prefixLen < 32) {
+            char prefixBuf[32];
+            std::memcpy(prefixBuf, text, prefixLen);
+            prefixBuf[prefixLen] = '\0';
+
+            *CFont::m_Color = digitsColor;
+            origPrint(x - CFont::GetStringWidth(dollarPos, false, false), y, prefixBuf);
+        }
+    }
+
+    *CFont::m_Color = digitsColor;
 }
 
 static void ApplyAircraftHeightLimitOperandPointers() {
@@ -1632,6 +1697,7 @@ void Shutdown() {
 	UnhookCallSite(0x4E9F9C, s_dwOrigRadio);
 	UnhookCallSite(0x4E9FB2, s_dwOrigRadioTuning);
 	UnhookCallSite(0x58EBD5, s_dwOrigClock);
+	UnhookCallSite(0x58F607, s_dwOrigMoneyPrint);
     ApplyMoneyPatch(true);
     ApplyClockPatch(true);
 
@@ -2027,6 +2093,12 @@ void SetPlayerHUDComponentsColour(uint32_t hudComponents, uint32_t intColour) {
 		if (intColour != 0)
 			HookCallSite(0x58EBD5, reinterpret_cast<void*>(&ThunkClockColour), s_dwOrigClock, "HUD clock");
 	}
+    if (hudComponents & HUD_COMPONENT_MONEY_SYMBOL) {
+        g_HUDColours.moneySymbolColor = intColour;
+        if (intColour != 0) {
+            HookCallSite(0x58F607, reinterpret_cast<void*>(&Hooked_PrintMoneyString), s_dwOrigMoneyPrint, "HUD money symbol");
+        }
+    }
 }
 
 uint32_t GetPlayerHUDComponentColour(uint32_t hudComponent) {
@@ -2039,6 +2111,7 @@ uint32_t GetPlayerHUDComponentColour(uint32_t hudComponent) {
     case HUD_COMPONENT_RADAR:        return g_HUDColours.radarColor;
     case HUD_COMPONENT_CROSSHAIR:    return g_HUDColours.crosshairColor;
     case HUD_COMPONENT_MONEY:        return g_HUDColours.moneyColor;
+    case HUD_COMPONENT_MONEY_SYMBOL: return g_HUDColours.moneySymbolColor;
     case HUD_COMPONENT_LASERDOT:     return g_HUDColours.laserDotColor;
     case HUD_COMPONENT_WANTED:       return g_HUDColours.wantedColor;
     case HUD_COMPONENT_RADIO:        return g_HUDColours.radioColor;

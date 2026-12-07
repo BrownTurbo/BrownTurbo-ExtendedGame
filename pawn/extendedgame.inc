@@ -197,6 +197,7 @@ static stock EXTGAME::PlayerTextDrawRotation[MAX_PLAYERS][MAX_PLAYER_TEXT_DRAWS]
 #define HUD_COMPONENT_RADIO_TUNING          2048
 #define HUD_COMPONENT_CLOCK                 4096
 #define HUD_COMPONENT_ALL                   (8191)
+#define HUD_COMPONENT_MONEY_SYMBOL          8192
 
 // HUD Component Colour Index Constants
 #define HUD_COLOUR_MONEY                    (0)
@@ -209,6 +210,8 @@ static stock EXTGAME::PlayerTextDrawRotation[MAX_PLAYERS][MAX_PLAYER_TEXT_DRAWS]
 #define HUD_COLOUR_RADIO                    (7)
 #define HUD_COLOUR_RADIO_TUNING             (8)
 #define HUD_COLOUR_CLOCK                    (9)
+#define HUD_COLOUR_MONEY_SYMBOL             (10)
+#define HUD_COLOUR_MONEY_DOLLAR             HUD_COLOUR_MONEY_SYMBOL
 
 // Pause Menu Event Types
 #define PAUSE_MENU_EVENT_OPEN               (1)
@@ -359,8 +362,9 @@ static stock EXTGAME::PlayerHUDColourWanted[MAX_PLAYERS];
 static stock EXTGAME::PlayerHUDColourRadio[MAX_PLAYERS];
 static stock EXTGAME::PlayerHUDColourRadioTuning[MAX_PLAYERS];
 static stock EXTGAME::PlayerHUDColourClock[MAX_PLAYERS];
+static stock EXTGAME::PlayerHUDColourMoneySymbol[MAX_PLAYERS];
 static stock EXTGAME::GlobalHUDComponents = 8191;
-static stock EXTGAME::GlobalHUDColours[13];
+static stock EXTGAME::GlobalHUDColours[14];
 
 // Vision storage
 static stock bool:EXTGAME::PlayerNightVision[MAX_PLAYERS];
@@ -500,6 +504,7 @@ static stock _SyncPlayerExtendedGameSettings(playerid)
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_RADIO, EXTGAME::PlayerHUDColourRadio[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_RADIO_TUNING, EXTGAME::PlayerHUDColourRadioTuning[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_CLOCK, EXTGAME::PlayerHUDColourClock[playerid]);
+    SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_MONEY_SYMBOL, EXTGAME::PlayerHUDColourMoneySymbol[playerid]);
 
     ToggleNightVision(playerid, EXTGAME::PlayerNightVision[playerid]);
     ToggleThermalVision(playerid, EXTGAME::PlayerThermalVision[playerid]);
@@ -1807,6 +1812,7 @@ static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
     if (hudComponents & HUD_COMPONENT_RADIO)      EXTGAME::PlayerHUDColourRadio[playerid]      = intColour;
     if (hudComponents & HUD_COMPONENT_RADIO_TUNING) EXTGAME::PlayerHUDColourRadioTuning[playerid] = intColour;
     if (hudComponents & HUD_COMPONENT_CLOCK)      EXTGAME::PlayerHUDColourClock[playerid]      = intColour;
+    if (hudComponents & HUD_COMPONENT_MONEY_SYMBOL) EXTGAME::PlayerHUDColourMoneySymbol[playerid] = intColour;
 
     if (IsPlayerConnected(playerid)) {
         new BitStream:bs = BS_New();
@@ -1825,7 +1831,7 @@ static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
 
 stock SetPlayerHUDComponentsColour(playerid, hudComponents, intColour) {
     if (playerid == -1) {
-        for (new component = 0; component < 13; component++) {
+        for (new component = 0; component < 14; component++) {
             if (hudComponents & (1 << component))
                 EXTGAME::GlobalHUDColours[component] = intColour;
         }
@@ -1854,6 +1860,7 @@ stock GetPlayerHUDComponentColour(playerid, hudComponent) {
         case HUD_COMPONENT_RADIO:        return EXTGAME::PlayerHUDColourRadio[playerid];
         case HUD_COMPONENT_RADIO_TUNING: return EXTGAME::PlayerHUDColourRadioTuning[playerid];
         case HUD_COMPONENT_CLOCK:        return EXTGAME::PlayerHUDColourClock[playerid];
+        case HUD_COMPONENT_MONEY_SYMBOL: return EXTGAME::PlayerHUDColourMoneySymbol[playerid];
     }
     return 0;
 }
@@ -2734,6 +2741,7 @@ stock SetPlayerHUDComponentColor(playerid, componentid, colour) {
         case HUD_COLOUR_RADIO:          hudComp = HUD_COMPONENT_RADIO;
         case HUD_COLOUR_RADIO_TUNING:   hudComp = HUD_COMPONENT_RADIO_TUNING;
         case HUD_COLOUR_CLOCK:          hudComp = HUD_COMPONENT_CLOCK;
+        case HUD_COLOUR_MONEY_SYMBOL:   hudComp = HUD_COMPONENT_MONEY_SYMBOL;
         default: return 0;
     }
     return SetPlayerHUDComponentsColour(playerid, hudComp, colour);
@@ -2751,6 +2759,7 @@ stock GetPlayerHUDComponentColor(playerid, componentid) {
         case HUD_COLOUR_RADIO:          hudComp = HUD_COMPONENT_RADIO;
         case HUD_COLOUR_RADIO_TUNING:   hudComp = HUD_COMPONENT_RADIO_TUNING;
         case HUD_COLOUR_CLOCK:          hudComp = HUD_COMPONENT_CLOCK;
+        case HUD_COLOUR_MONEY_SYMBOL:   hudComp = HUD_COMPONENT_MONEY_SYMBOL;
         default: return 0;
     }
     return GetPlayerHUDComponentColour(playerid, hudComp);
@@ -2874,6 +2883,7 @@ public OnPlayerDisconnect(playerid, reason) {
     EXTGAME::PlayerHUDColourRadio[playerid]       = EXTGAME::GlobalHUDColours[10];
     EXTGAME::PlayerHUDColourRadioTuning[playerid] = EXTGAME::GlobalHUDColours[11];
     EXTGAME::PlayerHUDColourClock[playerid]       = EXTGAME::GlobalHUDColours[12];
+    EXTGAME::PlayerHUDColourMoneySymbol[playerid] = EXTGAME::GlobalHUDColours[13];
 
     EXTGAME::PlayerNightVision[playerid]          = EXTGAME::GlobalNightVision;
     EXTGAME::PlayerThermalVision[playerid]        = EXTGAME::GlobalThermalVision;
@@ -3111,6 +3121,7 @@ static stock _InitPlayerExtendedGame(playerid) {
     EXTGAME::PlayerHUDColourRadio[playerid]       = EXTGAME::GlobalHUDColours[10];
     EXTGAME::PlayerHUDColourRadioTuning[playerid] = EXTGAME::GlobalHUDColours[11];
     EXTGAME::PlayerHUDColourClock[playerid]       = EXTGAME::GlobalHUDColours[12];
+    EXTGAME::PlayerHUDColourMoneySymbol[playerid] = EXTGAME::GlobalHUDColours[13];
 
     EXTGAME::PlayerNightVision[playerid]          = EXTGAME::GlobalNightVision;
     EXTGAME::PlayerThermalVision[playerid]        = EXTGAME::GlobalThermalVision;
