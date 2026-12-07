@@ -858,8 +858,8 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
     if (!strcmp(cmd, "/hud", true)) {
         if (params[0] == '\0') {
             new cur = GetPlayerHUDComponents(playerid);
-            new msg[144];
-            format(msg, sizeof(msg), "Usage: /hud [mask] (current: %d, All=511, Ammo=1, Icon=2, Health=4, Oxygen=8, Armour=16, Radar=32, Crosshair=64, Money=128, Laser=256)", cur);
+            new msg[160];
+            format(msg, sizeof(msg), "Usage: /hud [mask] (cur:%d, All=8191, Ammo=1, Icon=2, HP=4, Oxy=8, Arm=16, Radar=32, Aim=64, $=128, Laser=256, Want=512, Rad=1024, Tune=2048, Clk=4096)", cur);
             SendClientMessage(playerid, 0xFF0000AA, msg);
             return 1;
         }
@@ -877,7 +877,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         new sComp[32], sCol[32];
         if (!sscanf_two_strings(params, sComp, sCol)) {
             SendClientMessage(playerid, 0xFF0000AA, "Usage: /hudcol [component_id] [hex_colour]");
-            SendClientMessage(playerid, 0xFFFF00AA, "  Components: 1=Ammo, 2=Icon, 4=Health, 8=Oxygen, 16=Armour, 32=Radar, 64=Crosshair, 128=Money, 256=LaserDot");
+            SendClientMessage(playerid, 0xFFFF00AA, "  Components: 1=Ammo, 2=Icon, 4=Health, 8=Oxygen, 16=Armour, 32=Radar, 64=Crosshair, 128=Money, 256=LaserDot, 512=Wanted, 1024=Radio, 2048=Tuning, 4096=Clock");
             SendClientMessage(playerid, 0xFFFF00AA, "  Example: /hudcol 4 0xFF0000FF (sets health bar red)");
             return 1;
         }

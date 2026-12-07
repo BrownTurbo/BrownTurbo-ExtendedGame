@@ -12,6 +12,7 @@
 #include <game_sa/CPlantMgr.h>
 #include <game_sa/CHud.h>
 #include <game_sa/CHudColours.h>
+#include <game_sa/CAERadioTrackManager.h>
 #include <game_sa/CClouds.h>
 #include <game_sa/CWaterLevel.h>
 #include <game_sa/CWeapon.h>
@@ -195,6 +196,12 @@ static DrawRadar_t g_origDrawRadar = nullptr;
 using DrawCrossHairs_t = void(__cdecl*)();
 static DrawCrossHairs_t g_origDrawCrossHairs = nullptr;
 
+using DrawWanted_t = void(__cdecl*)();
+static DrawWanted_t g_origDrawWanted = nullptr;
+
+using DisplayRadioName_t = void(__thiscall*)(CAERadioTrackManager*);
+static DisplayRadioName_t g_origDisplayRadioName = nullptr;
+
 static bool g_bInitialized = false;
 
 // Memory Patch Helpers
@@ -325,6 +332,16 @@ static bool SwapBytes(uintptr_t addr, const uint8_t* from, const uint8_t* to, si
 	}
 	plugin::patch::SetRaw(addr, const_cast<uint8_t*>(to), len);
 	return true;
+}
+
+static void ApplyClockPatch(bool enable) {
+    static const uint8_t origBytes[6]  = { 0x0F, 0x85, 0x16, 0x01, 0x00, 0x00 }; // jne 0x58EC30
+    static const uint8_t patchBytes[6] = { 0xE9, 0x17, 0x01, 0x00, 0x00, 0x90 }; // jmp 0x58EC30; nop
+    if (enable) {
+        SwapBytes(0x58EB14, patchBytes, origBytes, 6, "ApplyClockPatch(show)");
+    } else {
+        SwapBytes(0x58EB14, origBytes, patchBytes, 6, "ApplyClockPatch(hide)");
+    }
 }
 
 static bool IsReadableMemory(const void* p, size_t len)
@@ -1043,6 +1060,39 @@ static void Hooked_DrawCrossHairs() {
     }
 }
 
+// 12. Hook for Wanted Stars (CHud::DrawWanted at 0x58D9A0)
+static void __cdecl Hooked_DrawWanted() {
+    if (!(g_nHUDComponents & HUD_COMPONENT_WANTED)) {
+        return; // Suppress wanted stars rendering
+    }
+
+    if (g_origDrawWanted) {
+        g_origDrawWanted();
+    }
+}
+
+// 13. Hook for Radio Station Name / Tuning Text (CAERadioTrackManager::DisplayRadioStationName at 0x4E9E50)
+static void __fastcall Hooked_DisplayRadioName(CAERadioTrackManager* self, void* /*edx*/) {
+    if (!self) {
+        return;
+    }
+
+    const bool isTuning = (self->m_nRetunesPending != 0 || self->m_nPreviousRetunesPending != 0);
+    const uint32_t requiredFlag = isTuning ? HUD_COMPONENT_RADIO_TUNING : HUD_COMPONENT_RADIO;
+    if (!(g_nHUDComponents & requiredFlag)) {
+        // Consume pending station display notification so it does not appear later if re-enabled
+        if (self->m_bDisplayNewStationName && self->IsVehicleRadioActive()) {
+            self->m_nStationNameDisplayEndTimeMs = *reinterpret_cast<uint32_t*>(0xB7CB84) + 2500;
+            self->m_bDisplayNewStationName = 0;
+        }
+        return;
+    }
+
+    if (g_origDisplayRadioName) {
+        g_origDisplayRadioName(self);
+    }
+}
+
 bool Initialize() {
     if (g_bInitialized) return true;
 
@@ -1179,6 +1229,22 @@ bool Initialize() {
         reinterpret_cast<void**>(&g_origDrawCrossHairs)
     );
     MH_EnableHook(reinterpret_cast<void*>(0x58E020));
+
+    // Hook CHud::DrawWanted (0x58D9A0)
+    MH_CreateHook(
+        reinterpret_cast<void*>(0x58D9A0),
+        reinterpret_cast<void*>(&Hooked_DrawWanted),
+        reinterpret_cast<void**>(&g_origDrawWanted)
+    );
+    MH_EnableHook(reinterpret_cast<void*>(0x58D9A0));
+
+    // Hook CAERadioTrackManager::DisplayRadioStationName (0x4E9E50)
+    MH_CreateHook(
+        reinterpret_cast<void*>(0x4E9E50),
+        reinterpret_cast<void*>(&Hooked_DisplayRadioName),
+        reinterpret_cast<void**>(&g_origDisplayRadioName)
+    );
+    MH_EnableHook(reinterpret_cast<void*>(0x4E9E50));
 
     // Write initial jetpack height limit to the GTA:SA global float (0x8703D8).
     // MTA-SA reference: VAR_fJetpackMaxHeight = 0x8703D8, MemPut<float>(0x8703D8, fHeight).
@@ -1558,12 +1624,16 @@ void Shutdown() {
     MH_DisableHook(reinterpret_cast<void*>(0x5890A0));
     MH_DisableHook(reinterpret_cast<void*>(0x58A330));
     MH_DisableHook(reinterpret_cast<void*>(0x58E020));
+    MH_DisableHook(reinterpret_cast<void*>(0x58D9A0));
+    MH_DisableHook(reinterpret_cast<void*>(0x4E9E50));
 
     // Restore extended HUD color redirects
 	UnhookCallSite(0x58DDD4, s_dwOrigWanted);
 	UnhookCallSite(0x4E9F9C, s_dwOrigRadio);
 	UnhookCallSite(0x4E9FB2, s_dwOrigRadioTuning);
 	UnhookCallSite(0x58EBD5, s_dwOrigClock);
+    ApplyMoneyPatch(true);
+    ApplyClockPatch(true);
 
 	// Restore moon redirects
 	RemoveMoonHook();
@@ -1887,8 +1957,9 @@ float GetWaterWaveHeight() {
 void TogglePlayerHUDComponents(uint32_t hudComponents) {
     g_nHUDComponents = hudComponents;
 
-    // Apply patch for money drawing based on HUD_COMPONENT_MONEY bit
+    // Apply patches for money and clock drawing based on HUD_COMPONENT_MONEY / HUD_COMPONENT_CLOCK bits
     ApplyMoneyPatch((hudComponents & HUD_COMPONENT_MONEY) != 0);
+    ApplyClockPatch((hudComponents & HUD_COMPONENT_CLOCK) != 0);
 }
 
 uint32_t GetPlayerHUDComponents() {
