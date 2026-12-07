@@ -8,7 +8,7 @@ cmake_policy(SET CMP0091 NEW)
 set(PLUGIN_NAME "brownturbo-extendedgame")
 set(PLUGIN_VERSION_MAJOR 0)
 set(PLUGIN_VERSION_MINOR 0)
-set(PLUGIN_VERSION_PATCH 2)
+set(PLUGIN_VERSION_PATCH 3)
 set(PLUGIN_VERSION_BUILD 2)
 set(PLUGIN_PHASE "alpha")
 #==============================================================================#
