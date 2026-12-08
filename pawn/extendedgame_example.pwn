@@ -1640,8 +1640,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         EXTGAME::RegisterCustomRoadObject(playerid, objId, modelid, spawnX, spawnY, spawnZ, 0.0, 0.0, pa, 1, 1, 10.0);
 
         new msg[144];
-        format(msg, sizeof(msg), "[ExtendedGame] Spawned custom road object #%d (Model %d, ObjID %d) at (%.1f, %.1f, %.1f)!",
-            g_DemoRoadCount[playerid], modelid, objId, spawnX, spawnY, spawnZ);
+        format(msg, sizeof(msg), "[ExtendedGame] Spawned custom road object #%d (Model %d, ObjID %d) at (%.1f, %.1f, %.1f)!", g_DemoRoadCount[playerid], modelid, objId, spawnX, spawnY, spawnZ);
         SendClientMessage(playerid, 0x00FF00AA, msg);
         SendClientMessage(playerid, 0xAAAAAAFF, "  Traffic & GPS systems now recognize this object as a 2-lane road!");
         return 1;
@@ -1664,8 +1663,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         EXTGAME::RegisterCustomRoadSegment(playerid, startX, startY, startZ, endX, endY, endZ, 1, 1, 4.0);
 
         new msg[144];
-        format(msg, sizeof(msg), "[ExtendedGame] Registered 30m virtual road segment: (%.1f, %.1f) -> (%.1f, %.1f).",
-            startX, startY, endX, endY);
+        format(msg, sizeof(msg), "[ExtendedGame] Registered 30m virtual road segment: (%.1f, %.1f) -> (%.1f, %.1f).", startX, startY, endX, endY);
         SendClientMessage(playerid, 0x00FF00AA, msg);
         SendClientMessage(playerid, 0xAAAAAAFF, "  Segment added to traffic tracer (1 left lane, 1 right lane, width: 4m).");
         return 1;
@@ -1727,19 +1725,16 @@ public OnPlayerRoadStatusChange(playerid, status, closestNode, Float:distanceToR
     new msg[144];
     switch (status) {
         case ROAD_STATUS_ON_RIGHT_SIDE: {
-            format(msg, sizeof(msg), "[Traffic] Correct lane | Node: %d | Dist: %.1fm | Angle diff: %.1f deg",
-                closestNode, distanceToRoad, floatabs(vehicleAngle - roadAngle));
+            format(msg, sizeof(msg), "[Traffic] Correct lane | Node: %d | Dist: %.1fm | Angle diff: %.1f deg",     closestNode, distanceToRoad, floatabs(vehicleAngle - roadAngle));
             SendClientMessage(playerid, 0x33CC33AA, msg);
         }
         case ROAD_STATUS_ON_WRONG_SIDE: {
-            format(msg, sizeof(msg), "[Traffic] WRONG WAY WARNING! Against traffic flow | Node: %d | Dist: %.1fm",
-                closestNode, distanceToRoad);
+            format(msg, sizeof(msg), "[Traffic] WRONG WAY WARNING! Against traffic flow | Node: %d | Dist: %.1fm",     closestNode, distanceToRoad);
             SendClientMessage(playerid, 0xFF3333AA, msg);
             GameTextForPlayer(playerid, "~r~WRONG WAY!", 2000, 5);
         }
         case ROAD_STATUS_ON_INTERSECTION: {
-            format(msg, sizeof(msg), "[Traffic] Entering/Inside INTERSECTION | Node: %d | Dist: %.1fm",
-                closestNode, distanceToRoad);
+            format(msg, sizeof(msg), "[Traffic] Entering/Inside INTERSECTION | Node: %d | Dist: %.1fm",     closestNode, distanceToRoad);
             SendClientMessage(playerid, 0xFFFF00AA, msg);
         }
         case ROAD_STATUS_NO_CONNECTING_NODE: {
@@ -1762,24 +1757,27 @@ public OnPlayerRoadStatusChange(playerid, status, closestNode, Float:distanceToR
     return 1;
 }
 
-public OnPlayerTrafficQuery(playerid, status, side, laneIndex, totalLanes, Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg, bool:isCustomRoad, customObjectId) {
-    new msg[144];
+public OnPlayerTrafficQuery(playerid, status, side, laneIndex, totalLanes,
+    Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg,
+    bool:isCustomRoad, customObjectId, trafficLightDir, trafficLightState,
+    bool:movementAllowed, bool:hasTrafficLight) {
+    new msg[192];
     new sideStr[24];
     if (side == ROAD_SIDE_RIGHT) sideStr = "Right (Correct)";
     else if (side == ROAD_SIDE_LEFT) sideStr = "Left (Wrong)";
     else sideStr = "Unknown/Middle";
 
-    format(msg, sizeof(msg), "[Traffic Query] Side: %s | Lane: %d/%d | Deviation: %.2fm | Incline: %.1f deg",
-        sideStr, laneIndex, totalLanes, lateralDeviation, inclineDeg);
+    format(msg, sizeof(msg), "[Traffic Query] Side: %s | Lane: %d/%d | Deviation: %.2fm | Incline: %.1f deg", sideStr, laneIndex, totalLanes, lateralDeviation, inclineDeg);
     SendClientMessage(playerid, 0x00FFCCAA, msg);
 
     if (isCustomRoad) {
-        format(msg, sizeof(msg), "  Custom Road: YES (ObjID: %d) | Target: (%.1f, %.1f, %.1f)",
-            customObjectId, targetX, targetY, targetZ);
+        format(msg, sizeof(msg), "  Custom Road: YES (ObjID: %d) | Target: (%.1f, %.1f, %.1f)", customObjectId, targetX, targetY, targetZ);
     } else {
-        format(msg, sizeof(msg), "  Official Road: YES | Target: (%.1f, %.1f, %.1f)",
-            targetX, targetY, targetZ);
+        format(msg, sizeof(msg), "  Official Road: YES | Target: (%.1f, %.1f, %.1f)", targetX, targetY, targetZ);
     }
+    SendClientMessage(playerid, 0x00FFCCAA, msg);
+
+    format(msg, sizeof(msg), "  Traffic light: dir=%d state=%d allowed=%d detected=%d", trafficLightDir, trafficLightState, movementAllowed, hasTrafficLight);
     SendClientMessage(playerid, 0x00FFCCAA, msg);
     return 1;
 }

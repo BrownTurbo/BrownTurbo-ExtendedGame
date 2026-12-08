@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <cstdint>
+#include "defs.h"
 
 #include <RakHook/rakhook.hpp>
 #include <RakNet/BitStream.h>
@@ -34,7 +35,15 @@ bool SendGPSEvent(uint8_t eventType, float remainingDistance);
 // Send traffic query response to server
 bool SendTrafficQueryResponse(uint8_t status, int8_t side, uint8_t laneIndex, uint8_t totalLanes,
 	float lateralDeviation, float targetX, float targetY, float targetZ, float inclineDeg,
-	bool isCustomRoad, uint32_t customObjectId);
+	bool isCustomRoad, uint32_t customObjectId,
+	uint8_t trafficLightDir = TRAFFIC_LIGHT_DIR_ALL,
+	uint8_t trafficLightState = TRAFFIC_LIGHT_UNKNOWN,
+	uint8_t movementAllowed = 0,
+	uint8_t hasTrafficLight = 0);
+
+// Send explicit traffic light state response to server
+bool SendTrafficLightStateResponse(uint16_t requestId, uint8_t direction, uint8_t state,
+	uint8_t movementAllowed, uint8_t isOverridden, uint8_t valid);
 
 // Callbacks for Rakhook
 bool OnReceivePacket(Packet* p);

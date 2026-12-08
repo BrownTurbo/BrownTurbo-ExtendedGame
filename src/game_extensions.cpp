@@ -24,13 +24,17 @@
 #include <game_sa/CFileLoader.h>
 #include <game_sa/CTaskSimpleJetpack.h>
 #include <game_sa/CCamera.h>
+#include <game_sa/CTimer.h>
 #include <game_sa/CWorld.h>
 #include <RenderWare.h>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <format>
+#include <mutex>
 #include <vector>
 #include <unordered_map>
 #include <windows.h>
@@ -58,34 +62,34 @@ static float   g_fJetpackRotAngle  = 90.0f;
 static const uint8_t s_origThrustDampingOpcode[3] = { 0x8B, 0x47, 0x14 };
 static const uint8_t s_patchThrustZeroOpcode[3]    = { 0xEB, 0x3D, 0x90 };
 static bool s_bJetpackThrustPatched = false;
-static bool g_bInfiniteSprint       = false;
-static bool g_bSunEnabled           = true;
+static bool bInfiniteSprint       = false;
+static bool bSunEnabled           = true;
 
-static bool g_bMoonEnabled          = true;
-static bool g_bStarsEnabled         = true;
-static bool g_bLowCloudsEnabled     = true;
-static bool g_bFluffyCloudsEnabled  = true;
-static bool g_bRainbowEnabled       = true;
+static bool bMoonEnabled          = true;
+static bool bStarsEnabled         = true;
+static bool bLowCloudsEnabled     = true;
+static bool bFluffyCloudsEnabled  = true;
+static bool bRainbowEnabled       = true;
 static float g_fWaterLevel          = 0.0f;
 static float g_fWaterWaveHeight     = 0.0f;
 static float g_fRequestedWaterWaveHeight = 0.0f;
 static constexpr float WATER_WAVE_PERCENT_SCALE = 0.01f;
-static bool g_bRestoreNativeWaterWaves = false;
-static bool g_bWaterLevelOverrideEnabled = false;
-static bool g_bIncludeWorldNonSeaWater = false;
-static bool g_bIncludeWorldSeaWater = false;
-static bool g_bIncludeOutsideWorldWater = false;
-static bool g_bWaterRenderOrderEnabled = false;
+static bool bRestoreNativeWaterWaves = false;
+static bool bWaterLevelOverrideEnabled = false;
+static bool bIncludeWorldNonSeaWater = false;
+static bool bIncludeWorldSeaWater = false;
+static bool bIncludeOutsideWorldWater = false;
+static bool bWaterRenderOrderEnabled = false;
 static constexpr size_t WATER_WORLD_VERTEX_COUNT = 0x3FD;
 static std::array<float, WATER_WORLD_VERTEX_COUNT> g_WorldWaterDefaultLevels{};
-static bool g_bWorldWaterDefaultsCaptured = false;
+static bool bWorldWaterDefaultsCaptured = false;
 static constexpr std::array<uintptr_t, 2> AIRCRAFT_HEIGHT_LIMIT_OPERANDS{{0x6D2614, 0x6D2625}};
 static std::array<uint32_t, AIRCRAFT_HEIGHT_LIMIT_OPERANDS.size()> g_AircraftHeightLimitOriginalOperands{};
-static bool g_bAircraftHeightLimitOperandsCaptured = false;
+static bool bAircraftHeightLimitOperandsCaptured = false;
 static constexpr uintptr_t SUN_RENDER_FUNCTION = 0x6FC5A0;
 static constexpr uintptr_t SUN_REFLECTION_FUNCTION = 0x6FBAA0;
 static std::array<uint8_t, 2> g_SunRenderOriginalOpcodes{};
-static bool g_bSunRenderOriginalOpcodesCaptured = false;
+static bool bSunRenderOriginalOpcodesCaptured = false;
 
 struct WaterRenderOrderPatch {
     uintptr_t address;
@@ -103,9 +107,9 @@ static std::array<WaterRenderOrderPatch, 8> g_WaterRenderOrderPatches{{
     {0x5DBC4C, 6},
     {0x53E103, 5}
 }};
-static bool g_bWaterRenderOrderBytesCaptured = false;
+static bool bWaterRenderOrderBytesCaptured = false;
 
-static uint32_t g_nHUDComponents    = HUD_COMPONENT_ALL; // 511
+static uint32_t nHUDComponents    = HUD_COMPONENT_ALL; // 511
 
 struct HUDColoursOverride {
     uint32_t ammoColor       = 0;
@@ -126,39 +130,228 @@ struct HUDColoursOverride {
 static HUDColoursOverride g_HUDColours;
 
 // Vision states
-static bool g_bNightVision = false;
+static bool bNightVision = false;
 static bool s_bNightVisionActive = false;
-static bool g_bThermalVision = false;
+static bool bThermalVision = false;
 static bool s_bThermalVisionActive = false;
 
 // Weapon reload states
-static bool g_bNoReload = false;
-static bool g_bSwitchReload = true;
-static bool g_bQuickReload = false;
+static bool bNoReload = false;
+static bool bSwitchReload = true;
+static bool bQuickReload = false;
 
 // Physics & movement states
-static bool g_bInfiniteOxygen = false;
+static bool bInfiniteOxygen = false;
 static bool s_bInfiniteOxygenActive = false;
 static std::unordered_map<uint16_t, uint8_t> g_PlayerPedAnims; // 0=default, 1=ped, 2=player
-static bool g_bAnyPedAnims = false;
-static bool g_bPlayerCursor = false;
+static bool bAnyPedAnims = false;
+static bool bPlayerCursor = false;
 
 // Plane radar color state
-static bool g_bPlaneRadarColorSet = false;
-static uint32_t g_nPlaneRadarColor = 0xFFFFFFFF;
+static bool bPlaneRadarColorSet = false;
+static uint32_t nPlaneRadarColor = 0xFFFFFFFF;
 
 // Sun color state
-static bool g_bSunColorSet = false;
-static uint32_t g_nSunCoreColor = 0xFFFFFFFF;
-static uint32_t g_nSunCoronaColor = 0xFFFFFFFF;
+static bool bSunColorSet = false;
+static uint32_t nSunCoreColor = 0xFFFFFFFF;
+static uint32_t nSunCoronaColor = 0xFFFFFFFF;
 
 // Moon color state
-static bool g_bMoonColorSet = false;
-static uint32_t g_nMoonColor = 0xFFFFFFFF;
+static bool bMoonColorSet = false;
+static uint32_t nMoonColor = 0xFFFFFFFF;
 
 // Vehicle speed blur motion state
-static bool g_bVehicleBlurEnabled = false;
-static uint8_t g_nVehicleBlurIntensity = 36;
+static bool bVehicleBlurEnabled = false;
+static uint8_t nVehicleBlurIntensity = 36;
+
+// Traffic-light overrides & main-thread-sampled native states (GTA:SA 1.0 US CTrafficLights::* at 0x49D2D0+)
+// Single-atomic override per channel: TRAFFIC_LIGHT_AUTO (255) = unoverridden; 0..3 = forced state.
+static std::atomic<uint8_t> nTrafficLightOverrideNS{TRAFFIC_LIGHT_AUTO};
+static std::atomic<uint8_t> nTrafficLightOverrideWE{TRAFFIC_LIGHT_AUTO};
+static std::atomic<uint8_t> nTrafficLightOverridePeds{TRAFFIC_LIGHT_AUTO};
+
+// Sampled each frame on the main game thread in Process() so network threads never invoke GTA functions.
+static std::atomic<uint8_t> nCachedNativeLightNS{TRAFFIC_LIGHT_UNKNOWN};
+static std::atomic<uint8_t> nCachedNativeLightWE{TRAFFIC_LIGHT_UNKNOWN};
+static std::atomic<uint8_t> nCachedNativeLightPeds{TRAFFIC_LIGHT_UNKNOWN};
+
+static std::atomic_bool bTrafficLightHooksInstalled{false};
+static std::atomic<DWORD> nGameThreadId{0};
+static std::mutex g_trafficLightLifecycleMutex;
+
+using TrafficLightFn = uint8_t(__cdecl*)();
+
+static constexpr uintptr_t TL_CARS1_ADDRESS        = 0x49D2D0;
+static constexpr uintptr_t TL_CARS2_ADDRESS        = 0x49D310;
+static constexpr uintptr_t TL_CARS1_VISUAL_ADDRESS = 0x49D350;
+static constexpr uintptr_t TL_CARS2_VISUAL_ADDRESS = 0x49D3A0;
+static constexpr uintptr_t TL_PEDS_ADDRESS         = 0x49D400;
+
+static TrafficLightFn g_origLightForCars1       = nullptr;
+static TrafficLightFn g_origLightForCars2       = nullptr;
+static TrafficLightFn g_origLightForCars1Visual = nullptr;
+static TrafficLightFn g_origLightForCars2Visual = nullptr;
+static TrafficLightFn g_origLightForPeds        = nullptr;
+
+// Hook detours always return a valid eTrafficLightsState (0..3) expected by GTA game/visual logic.
+static uint8_t __cdecl Hooked_LightForCars1() {
+	const uint8_t overrideState = nTrafficLightOverrideNS.load(std::memory_order_acquire);
+	if (overrideState != TRAFFIC_LIGHT_AUTO) {
+		return overrideState;
+	}
+	return g_origLightForCars1 ? g_origLightForCars1() : TRAFFIC_LIGHT_OFF;
+}
+
+static uint8_t __cdecl Hooked_LightForCars2() {
+	const uint8_t overrideState = nTrafficLightOverrideWE.load(std::memory_order_acquire);
+	if (overrideState != TRAFFIC_LIGHT_AUTO) {
+		return overrideState;
+	}
+	return g_origLightForCars2 ? g_origLightForCars2() : TRAFFIC_LIGHT_OFF;
+}
+
+static uint8_t __cdecl Hooked_LightForCars1Visual() {
+	const uint8_t overrideState = nTrafficLightOverrideNS.load(std::memory_order_acquire);
+	if (overrideState != TRAFFIC_LIGHT_AUTO) {
+		return overrideState;
+	}
+	return g_origLightForCars1Visual ? g_origLightForCars1Visual() : TRAFFIC_LIGHT_OFF;
+}
+
+static uint8_t __cdecl Hooked_LightForCars2Visual() {
+	const uint8_t overrideState = nTrafficLightOverrideWE.load(std::memory_order_acquire);
+	if (overrideState != TRAFFIC_LIGHT_AUTO) {
+		return overrideState;
+	}
+	return g_origLightForCars2Visual ? g_origLightForCars2Visual() : TRAFFIC_LIGHT_OFF;
+}
+
+static uint8_t __cdecl Hooked_LightForPeds() {
+	const uint8_t overrideState = nTrafficLightOverridePeds.load(std::memory_order_acquire);
+	if (overrideState != TRAFFIC_LIGHT_AUTO) {
+		return overrideState;
+	}
+	return g_origLightForPeds ? g_origLightForPeds() : TRAFFIC_LIGHT_OFF;
+}
+
+struct TrafficLightHookEntry {
+	uintptr_t address;
+	void* detour;
+	TrafficLightFn* original;
+	const char* name;
+};
+
+static const TrafficLightHookEntry TRAFFIC_LIGHT_HOOKS[] = {
+	{ TL_CARS1_ADDRESS,        reinterpret_cast<void*>(&Hooked_LightForCars1),       &g_origLightForCars1,       "LightForCars1" },
+	{ TL_CARS2_ADDRESS,        reinterpret_cast<void*>(&Hooked_LightForCars2),       &g_origLightForCars2,       "LightForCars2" },
+	{ TL_CARS1_VISUAL_ADDRESS, reinterpret_cast<void*>(&Hooked_LightForCars1Visual), &g_origLightForCars1Visual, "LightForCars1_Visual" },
+	{ TL_CARS2_VISUAL_ADDRESS, reinterpret_cast<void*>(&Hooked_LightForCars2Visual), &g_origLightForCars2Visual, "LightForCars2_Visual" },
+	{ TL_PEDS_ADDRESS,         reinterpret_cast<void*>(&Hooked_LightForPeds),        &g_origLightForPeds,        "LightForPeds" },
+};
+
+static void ClearTrafficLightOriginals() {
+	g_origLightForCars1       = nullptr;
+	g_origLightForCars2       = nullptr;
+	g_origLightForCars1Visual = nullptr;
+	g_origLightForCars2Visual = nullptr;
+	g_origLightForPeds        = nullptr;
+	nCachedNativeLightNS.store(TRAFFIC_LIGHT_UNKNOWN, std::memory_order_release);
+	nCachedNativeLightWE.store(TRAFFIC_LIGHT_UNKNOWN, std::memory_order_release);
+	nCachedNativeLightPeds.store(TRAFFIC_LIGHT_UNKNOWN, std::memory_order_release);
+}
+
+// Enforced to execute only on the main GTA game thread (established in Process()) and synchronized against hook teardown
+static void SampleNativeTrafficLightStates() {
+	const DWORD gameTid = nGameThreadId.load(std::memory_order_acquire);
+	if (gameTid == 0 || GetCurrentThreadId() != gameTid) {
+		return;
+	}
+
+	std::unique_lock<std::mutex> lock(g_trafficLightLifecycleMutex, std::try_to_lock);
+	if (!lock.owns_lock() || !bTrafficLightHooksInstalled.load(std::memory_order_acquire)) {
+		return;
+	}
+
+	if (g_origLightForCars1) {
+		nCachedNativeLightNS.store(g_origLightForCars1(), std::memory_order_release);
+	}
+	if (g_origLightForCars2) {
+		nCachedNativeLightWE.store(g_origLightForCars2(), std::memory_order_release);
+	}
+	if (g_origLightForPeds) {
+		nCachedNativeLightPeds.store(g_origLightForPeds(), std::memory_order_release);
+	}
+}
+
+static bool InstallTrafficLightHooks() {
+	std::lock_guard<std::mutex> lock(g_trafficLightLifecycleMutex);
+	if (bTrafficLightHooksInstalled.load(std::memory_order_acquire)) {
+		return true;
+	}
+
+	constexpr size_t HOOK_COUNT = sizeof(TRAFFIC_LIGHT_HOOKS) / sizeof(TRAFFIC_LIGHT_HOOKS[0]);
+	size_t createdCount = 0;
+
+	for (size_t i = 0; i < HOOK_COUNT; ++i) {
+		*TRAFFIC_LIGHT_HOOKS[i].original = nullptr;
+		const MH_STATUS status = MH_CreateHook(
+			reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[i].address),
+			TRAFFIC_LIGHT_HOOKS[i].detour,
+			reinterpret_cast<void**>(TRAFFIC_LIGHT_HOOKS[i].original));
+
+		if (status != MH_OK || *TRAFFIC_LIGHT_HOOKS[i].original == nullptr) {
+			ClientLog(LogLevel::Warning, std::format(
+				"Failed to create traffic-light hook {} at 0x{:08X} (status={}, trampoline={}); traffic-light API unavailable",
+				TRAFFIC_LIGHT_HOOKS[i].name, TRAFFIC_LIGHT_HOOKS[i].address, static_cast<int>(status),
+				*TRAFFIC_LIGHT_HOOKS[i].original != nullptr));
+			if (status == MH_OK) {
+				MH_RemoveHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[i].address));
+			}
+			for (size_t j = 0; j < createdCount; ++j) {
+				MH_RemoveHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[j].address));
+			}
+			ClearTrafficLightOriginals();
+			return false;
+		}
+		++createdCount;
+	}
+
+	for (size_t i = 0; i < HOOK_COUNT; ++i) {
+		const MH_STATUS status = MH_EnableHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[i].address));
+		if (status != MH_OK) {
+			ClientLog(LogLevel::Warning, std::format(
+				"Failed to enable traffic-light hook {} at 0x{:08X} (status={}); rolling back",
+				TRAFFIC_LIGHT_HOOKS[i].name, TRAFFIC_LIGHT_HOOKS[i].address, static_cast<int>(status)));
+			for (size_t j = 0; j < createdCount; ++j) {
+				MH_DisableHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[j].address));
+				MH_RemoveHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[j].address));
+			}
+			ClearTrafficLightOriginals();
+			return false;
+		}
+	}
+
+	bTrafficLightHooksInstalled.store(true, std::memory_order_release);
+	ClientLog(LogLevel::Info, "Installed GTA:SA traffic-light state hooks");
+	return true;
+}
+
+static void RemoveTrafficLightHooks() {
+	std::lock_guard<std::mutex> lock(g_trafficLightLifecycleMutex);
+	if (!bTrafficLightHooksInstalled.exchange(false, std::memory_order_acq_rel)) {
+		return;
+	}
+
+	constexpr size_t HOOK_COUNT = sizeof(TRAFFIC_LIGHT_HOOKS) / sizeof(TRAFFIC_LIGHT_HOOKS[0]);
+	for (size_t i = 0; i < HOOK_COUNT; ++i) {
+		MH_DisableHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[i].address));
+		MH_RemoveHook(reinterpret_cast<void*>(TRAFFIC_LIGHT_HOOKS[i].address));
+	}
+
+	ClearTrafficLightOriginals();
+	ClientLog(LogLevel::Info, "Removed GTA:SA traffic-light state hooks");
+}
+
 
 // Pause menu tracking state
 static bool s_bMenuWasActive = false;
@@ -204,7 +397,7 @@ static DrawWanted_t g_origDrawWanted = nullptr;
 using DisplayRadioName_t = void(__thiscall*)(CAERadioTrackManager*);
 static DisplayRadioName_t g_origDisplayRadioName = nullptr;
 
-static bool g_bInitialized = false;
+static bool bInitialized = false;
 
 // Memory Patch Helpers
 static void ApplyMoonPatch(bool enable) {
@@ -447,12 +640,12 @@ static bool s_bMoonHooked = false;
 
 static void __cdecl TintMoonArgs(uint32_t* pArgs)
 {
-	if (!g_bMoonColorSet)
+	if (!bMoonColorSet)
 		return;
-	const uint32_t mR = (g_nMoonColor >> 24) & 0xFF;
-	const uint32_t mG = (g_nMoonColor >> 16) & 0xFF;
-	const uint32_t mB = (g_nMoonColor >> 8) & 0xFF;
-	const uint32_t mA = g_nMoonColor & 0xFF;
+	const uint32_t mR = (nMoonColor >> 24) & 0xFF;
+	const uint32_t mG = (nMoonColor >> 16) & 0xFF;
+	const uint32_t mB = (nMoonColor >> 8) & 0xFF;
+	const uint32_t mA = nMoonColor & 0xFF;
 
 	pArgs[5] = (pArgs[5] & ~0xFFu) | (((pArgs[5] & 0xFF) * mR) / 255);
 	pArgs[6] = (pArgs[6] & ~0xFFu) | (((pArgs[6] & 0xFF) * mG) / 255);
@@ -502,7 +695,7 @@ static void RemoveMoonHook()
 
 // Ped Animations check hook (0x609A1F)
 static int __cdecl PedAnimsCheckForPed(CPed* ped) {
-    if (!g_bAnyPedAnims || !ped) return 0;
+    if (!bAnyPedAnims || !ped) return 0;
     uint16_t playerId = GetPedPlayerId(ped);
     if (playerId == 0xFFFF) {
         if (IsLocalPlayerPed(ped)) {
@@ -743,7 +936,7 @@ static void __cdecl Hooked_PrintMoneyString(float x, float y, const char* text)
 }
 
 static void ApplyAircraftHeightLimitOperandPointers() {
-    if (!g_bAircraftHeightLimitOperandsCaptured) {
+    if (!bAircraftHeightLimitOperandsCaptured) {
         return;
     }
 
@@ -756,7 +949,7 @@ static void ApplyAircraftHeightLimitOperandPointers() {
 }
 
 static void ApplySunEnabled(bool enable) {
-    if (!g_bSunRenderOriginalOpcodesCaptured) {
+    if (!bSunRenderOriginalOpcodesCaptured) {
         return;
     }
 
@@ -774,7 +967,7 @@ static void ApplySunEnabled(bool enable) {
 
 // 4. Hook for Volumetric / Fluffy Clouds (CClouds::VolumetricCloudsRender at 0x716380)
 static void Hooked_VolumetricCloudsRender() {
-    if (!g_bFluffyCloudsEnabled) {
+    if (!bFluffyCloudsEnabled) {
         return; // Suppress fluffy volumetric clouds
     }
     if (g_origVolumetricCloudsRender) {
@@ -783,7 +976,7 @@ static void Hooked_VolumetricCloudsRender() {
 }
 
 static bool CaptureWorldWaterDefaults() {
-    if (g_bWorldWaterDefaultsCaptured) {
+    if (bWorldWaterDefaultsCaptured) {
         return true;
     }
 
@@ -795,7 +988,7 @@ static bool CaptureWorldWaterDefaults() {
     for (size_t i = 0; i < WATER_WORLD_VERTEX_COUNT; ++i) {
         g_WorldWaterDefaultLevels[i] = CWaterLevel::m_aVertices[i].rp.z;
     }
-    g_bWorldWaterDefaultsCaptured = true;
+    bWorldWaterDefaultsCaptured = true;
     return true;
 }
 
@@ -855,16 +1048,16 @@ static void WriteRelativeBranch(uintptr_t address, uint8_t opcode, const void* d
 }
 
 static void SetWaterRenderOrderEnabled(bool enable) {
-    if (enable == g_bWaterRenderOrderEnabled) {
+    if (enable == bWaterRenderOrderEnabled) {
         return;
     }
 
     if (enable) {
-        if (!g_bWaterRenderOrderBytesCaptured) {
+        if (!bWaterRenderOrderBytesCaptured) {
             for (auto& patch : g_WaterRenderOrderPatches) {
                 std::memcpy(patch.originalBytes.data(), reinterpret_cast<const void*>(patch.address), patch.size);
             }
-            g_bWaterRenderOrderBytesCaptured = true;
+            bWaterRenderOrderBytesCaptured = true;
         }
 
         plugin::patch::SetUChar(0x53DFF5, 0xEB);
@@ -879,19 +1072,19 @@ static void SetWaterRenderOrderEnabled(bool enable) {
         WriteRelativeBranch(0x53E159, 0xE9, reinterpret_cast<const void*>(&HookPlantsAfterWater));
         WriteRelativeBranch(0x5DBC4C, 0xE9, reinterpret_cast<const void*>(&HookPlantRenderContinuation));
         WriteRelativeBranch(0x53E103, 0xE8, reinterpret_cast<const void*>(&HookPlantsBeforeWater));
-        g_bWaterRenderOrderEnabled = true;
+        bWaterRenderOrderEnabled = true;
         return;
     }
 
     for (auto patch = g_WaterRenderOrderPatches.rbegin(); patch != g_WaterRenderOrderPatches.rend(); ++patch) {
         plugin::patch::SetRaw(patch->address, patch->originalBytes.data(), patch->size);
     }
-    g_bWaterRenderOrderEnabled = false;
-    g_bWaterRenderOrderBytesCaptured = false;
+    bWaterRenderOrderEnabled = false;
+    bWaterRenderOrderBytesCaptured = false;
 }
 
 static void ApplyWorldWaterLevelOverride(bool restoreUnselectedVertices) {
-    if (!g_bWaterLevelOverrideEnabled || !g_bWorldWaterDefaultsCaptured) {
+    if (!bWaterLevelOverrideEnabled || !bWorldWaterDefaultsCaptured) {
         return;
     }
 
@@ -899,8 +1092,8 @@ static void ApplyWorldWaterLevelOverride(bool restoreUnselectedVertices) {
         const float defaultLevel = g_WorldWaterDefaultLevels[i];
         const bool isWorldNonSeaLevel = defaultLevel != 0.0f;
         const bool shouldOverride =
-            (isWorldNonSeaLevel && g_bIncludeWorldNonSeaWater) ||
-            (!isWorldNonSeaLevel && g_bIncludeWorldSeaWater);
+            (isWorldNonSeaLevel && bIncludeWorldNonSeaWater) ||
+            (!isWorldNonSeaLevel && bIncludeWorldSeaWater);
         if (shouldOverride) {
             CWaterLevel::m_aVertices[i].rp.z = g_fWaterLevel;
         } else if (restoreUnselectedVertices) {
@@ -910,8 +1103,8 @@ static void ApplyWorldWaterLevelOverride(bool restoreUnselectedVertices) {
 }
 
 static void ApplyWaterLevelOverride() {
-    if (!g_bWaterLevelOverrideEnabled) {
-        if (g_bWorldWaterDefaultsCaptured) {
+    if (!bWaterLevelOverrideEnabled) {
+        if (bWorldWaterDefaultsCaptured) {
             for (size_t i = 0; i < WATER_WORLD_VERTEX_COUNT; ++i) {
                 CWaterLevel::m_aVertices[i].rp.z = g_WorldWaterDefaultLevels[i];
             }
@@ -922,7 +1115,7 @@ static void ApplyWaterLevelOverride() {
     }
 
     ApplyWorldWaterLevelOverride(true);
-    if (g_bIncludeOutsideWorldWater) {
+    if (bIncludeOutsideWorldWater) {
         SetOutsideWorldWaterLevel(g_fWaterLevel);
     } else {
         SetOutsideWorldWaterLevel(0.0f);
@@ -971,13 +1164,13 @@ static void __cdecl Hooked_WaterLevelInitialise() {
         g_origWaterLevelInitialise();
     }
 
-    g_bWorldWaterDefaultsCaptured = false;
+    bWorldWaterDefaultsCaptured = false;
     if (!CaptureWorldWaterDefaults()) {
         ClientLog(LogLevel::Warning, "Water initialization completed, but world-water defaults could not be captured");
     }
     ApplyWaterLevelOverride();
 
-    if (g_bRestoreNativeWaterWaves) {
+    if (bRestoreNativeWaterWaves) {
         RestoreWaterWaveHeight();
     } else {
         ApplyWaterWaveHeight(g_fRequestedWaterWaveHeight * WATER_WAVE_PERCENT_SCALE);
@@ -985,8 +1178,8 @@ static void __cdecl Hooked_WaterLevelInitialise() {
 }
 
 static void __cdecl Hooked_PreRenderWater() {
-    if (!g_bWorldWaterDefaultsCaptured &&
-        (g_bIncludeWorldNonSeaWater || g_bIncludeWorldSeaWater)) {
+    if (!bWorldWaterDefaultsCaptured &&
+        (bIncludeWorldNonSeaWater || bIncludeWorldSeaWater)) {
         CaptureWorldWaterDefaults();
     }
     ApplyWorldWaterLevelOverride(false);
@@ -998,7 +1191,7 @@ static void __cdecl Hooked_PreRenderWater() {
 
 // 5. Hook for Ammo Display (CHud::DrawAmmo at 0x5893B0)
 static void Hooked_DrawAmmo(CPed* ped, int x, int y, float alpha) {
-    if (!(g_nHUDComponents & HUD_COMPONENT_AMMO)) {
+    if (!(nHUDComponents & HUD_COMPONENT_AMMO)) {
         return; // Suppress ammo rendering
     }
 
@@ -1022,7 +1215,7 @@ static void Hooked_DrawAmmo(CPed* ped, int x, int y, float alpha) {
 
 // 6. Hook for Weapon Icon (CHud::DrawWeaponIcon at 0x58D7D0)
 static void Hooked_DrawWeaponIcon(CPed* ped, int x, int y, float alpha) {
-    if (!(g_nHUDComponents & HUD_COMPONENT_WEAPONICON)) {
+    if (!(nHUDComponents & HUD_COMPONENT_WEAPONICON)) {
         return; // Suppress weapon icon rendering
     }
 
@@ -1033,7 +1226,7 @@ static void Hooked_DrawWeaponIcon(CPed* ped, int x, int y, float alpha) {
 
 // 7. Hook for Health Bar (CHud::RenderHealthBar at 0x589270)
 static void Hooked_RenderHealthBar(int playerId, int x, int y) {
-    if (!(g_nHUDComponents & HUD_COMPONENT_HEALTH)) {
+    if (!(nHUDComponents & HUD_COMPONENT_HEALTH)) {
         return; // Suppress health bar rendering
     }
 
@@ -1057,7 +1250,7 @@ static void Hooked_RenderHealthBar(int playerId, int x, int y) {
 
 // 8. Hook for Breath Bar (CHud::RenderBreathBar at 0x589190)
 static void Hooked_RenderBreathBar(int playerId, int x, int y) {
-    if (!(g_nHUDComponents & HUD_COMPONENT_OXYGEN)) {
+    if (!(nHUDComponents & HUD_COMPONENT_OXYGEN)) {
         return; // Suppress oxygen/breath bar rendering
     }
 
@@ -1081,7 +1274,7 @@ static void Hooked_RenderBreathBar(int playerId, int x, int y) {
 
 // 9. Hook for Armor Bar (CHud::RenderArmorBar at 0x5890A0)
 static void Hooked_RenderArmorBar(int playerId, int x, int y) {
-    if (!(g_nHUDComponents & HUD_COMPONENT_ARMOUR)) {
+    if (!(nHUDComponents & HUD_COMPONENT_ARMOUR)) {
         return; // Suppress armor bar rendering
     }
 
@@ -1105,7 +1298,7 @@ static void Hooked_RenderArmorBar(int playerId, int x, int y) {
 
 // 10. Hook for Radar (CHud::DrawRadar at 0x58A330)
 static void Hooked_DrawRadar() {
-    if (!(g_nHUDComponents & HUD_COMPONENT_RADAR)) {
+    if (!(nHUDComponents & HUD_COMPONENT_RADAR)) {
         return; // Suppress radar rendering
     }
 
@@ -1116,7 +1309,7 @@ static void Hooked_DrawRadar() {
 
 // 11. Hook for Crosshair (CHud::DrawCrossHairs at 0x58E020)
 static void Hooked_DrawCrossHairs() {
-    if (!(g_nHUDComponents & HUD_COMPONENT_CROSSHAIR)) {
+    if (!(nHUDComponents & HUD_COMPONENT_CROSSHAIR)) {
         return; // Suppress crosshair rendering
     }
 
@@ -1127,7 +1320,7 @@ static void Hooked_DrawCrossHairs() {
 
 // 12. Hook for Wanted Stars (CHud::DrawWanted at 0x58D9A0)
 static void __cdecl Hooked_DrawWanted() {
-    if (!(g_nHUDComponents & HUD_COMPONENT_WANTED)) {
+    if (!(nHUDComponents & HUD_COMPONENT_WANTED)) {
         return; // Suppress wanted stars rendering
     }
 
@@ -1144,7 +1337,7 @@ static void __fastcall Hooked_DisplayRadioName(CAERadioTrackManager* self, void*
 
     const bool isTuning = (self->m_nRetunesPending != 0 || self->m_nPreviousRetunesPending != 0);
     const uint32_t requiredFlag = isTuning ? HUD_COMPONENT_RADIO_TUNING : HUD_COMPONENT_RADIO;
-    if (!(g_nHUDComponents & requiredFlag)) {
+    if (!(nHUDComponents & requiredFlag)) {
         // Consume pending station display notification so it does not appear later if re-enabled
         if (self->m_bDisplayNewStationName && self->IsVehicleRadioActive()) {
             self->m_nStationNameDisplayEndTimeMs = *reinterpret_cast<uint32_t*>(0xB7CB84) + 2500;
@@ -1159,7 +1352,7 @@ static void __fastcall Hooked_DisplayRadioName(CAERadioTrackManager* self, void*
 }
 
 bool Initialize() {
-    if (g_bInitialized) return true;
+    if (bInitialized) return true;
 
     const MH_STATUS minHookStatus = MH_Initialize();
     if (minHookStatus != MH_OK && minHookStatus != MH_ERROR_ALREADY_INITIALIZED) {
@@ -1213,7 +1406,7 @@ bool Initialize() {
 
     CaptureWorldWaterDefaults();
 
-    if (!g_bAircraftHeightLimitOperandsCaptured) {
+    if (!bAircraftHeightLimitOperandsCaptured) {
         for (size_t i = 0; i < AIRCRAFT_HEIGHT_LIMIT_OPERANDS.size(); ++i) {
             std::memcpy(
                 &g_AircraftHeightLimitOriginalOperands[i],
@@ -1221,15 +1414,15 @@ bool Initialize() {
                 sizeof(g_AircraftHeightLimitOriginalOperands[i])
             );
         }
-        g_bAircraftHeightLimitOperandsCaptured = true;
+        bAircraftHeightLimitOperandsCaptured = true;
     }
-    if (!g_bSunRenderOriginalOpcodesCaptured) {
+    if (!bSunRenderOriginalOpcodesCaptured) {
         g_SunRenderOriginalOpcodes[0] = *reinterpret_cast<const uint8_t*>(SUN_RENDER_FUNCTION);
         g_SunRenderOriginalOpcodes[1] = *reinterpret_cast<const uint8_t*>(SUN_REFLECTION_FUNCTION);
-        g_bSunRenderOriginalOpcodesCaptured = true;
+        bSunRenderOriginalOpcodesCaptured = true;
     }
     ApplyAircraftHeightLimitOperandPointers();
-    ApplySunEnabled(g_bSunEnabled);
+    ApplySunEnabled(bSunEnabled);
 
     // Hook CClouds::VolumetricCloudsRender (0x716380)
     MH_CreateHook(
@@ -1328,9 +1521,11 @@ bool Initialize() {
 	// Install Ped Animations hook
     InstallPedAnimsHook();
 
+    InstallTrafficLightHooks();
+
     EnsureJetpackLoaded();
 
-    g_bInitialized = true;
+    bInitialized = true;
     return true;
 }
 
@@ -1514,7 +1709,14 @@ void EnsureJetpackLoaded() {
 }
 
 void Process() {
-    if (!g_bInitialized) return;
+    if (!bInitialized) return;
+
+	// Establish the main game thread ID from the known game-thread Process() callback
+	DWORD expectedTid = 0;
+	nGameThreadId.compare_exchange_strong(expectedTid, GetCurrentThreadId(), std::memory_order_acq_rel);
+
+	SampleNativeTrafficLightStates();
+
 
     // Maintain jetpack model loaded for CTaskSimpleJetPack
     EnsureJetpackLoaded();
@@ -1549,7 +1751,7 @@ void Process() {
     }
 
     // 1. Maintain local player infinite sprint
-    if (g_bInfiniteSprint) {
+    if (bInfiniteSprint) {
         uint8_t* pPlayerInfo = reinterpret_cast<uint8_t*>(0xB7CD98);
         if (pPlayerInfo) {
             *reinterpret_cast<bool*>(pPlayerInfo + 0x14C) = true;
@@ -1590,7 +1792,7 @@ void Process() {
     }
 
     // 4. Handle Sniper Laser Dot rendering when aiming
-    if (g_nHUDComponents & HUD_COMPONENT_LASERDOT) {
+    if (nHUDComponents & HUD_COMPONENT_LASERDOT) {
         CPlayerPed* pLocal = FindPlayerPed(-1);
         if (pLocal) {
             uint8_t activeSlot = pLocal->m_nSelectedWepSlot;
@@ -1609,7 +1811,7 @@ void Process() {
     }
 
     // 5. Maintain active rainbow if enabled
-    if (g_bRainbowEnabled) {
+    if (bRainbowEnabled) {
         float* pRainbow = reinterpret_cast<float*>(0xC812E4);
         if (pRainbow && *pRainbow < 0.5f) {
             *pRainbow = 1.0f;
@@ -1617,16 +1819,16 @@ void Process() {
     }
 
     // 6. Maintain Night Vision
-    keep_byte(0xC402B8, g_bNightVision, s_bNightVisionActive);
+    keep_byte(0xC402B8, bNightVision, s_bNightVisionActive);
 
     // 7. Maintain Thermal Vision
-    keep_byte(0xC402B9, g_bThermalVision, s_bThermalVisionActive);
+    keep_byte(0xC402B9, bThermalVision, s_bThermalVisionActive);
 
     // 8. Maintain Infinite Oxygen
-    keep_byte(0x96916E, g_bInfiniteOxygen, s_bInfiniteOxygenActive);
+    keep_byte(0x96916E, bInfiniteOxygen, s_bInfiniteOxygenActive);
 
     // 9. Quick reload handler (zeroes weapon timer when reload animation starts)
-    if (g_bQuickReload) {
+    if (bQuickReload) {
         CPlayerPed* pLocal = FindPlayerPed(-1);
         if (pLocal) {
             uint8_t slot = pLocal->m_nSelectedWepSlot;
@@ -1653,14 +1855,14 @@ void Process() {
     }
 
     // 13. Maintain custom Sun Color
-    if (g_bSunColorSet) {
-        uint8_t coreR = static_cast<uint8_t>((g_nSunCoreColor >> 24) & 0xFF);
-        uint8_t coreG = static_cast<uint8_t>((g_nSunCoreColor >> 16) & 0xFF);
-        uint8_t coreB = static_cast<uint8_t>((g_nSunCoreColor >> 8) & 0xFF);
+    if (bSunColorSet) {
+        uint8_t coreR = static_cast<uint8_t>((nSunCoreColor >> 24) & 0xFF);
+        uint8_t coreG = static_cast<uint8_t>((nSunCoreColor >> 16) & 0xFF);
+        uint8_t coreB = static_cast<uint8_t>((nSunCoreColor >> 8) & 0xFF);
 
-        uint8_t coronaR = static_cast<uint8_t>((g_nSunCoronaColor >> 24) & 0xFF);
-        uint8_t coronaG = static_cast<uint8_t>((g_nSunCoronaColor >> 16) & 0xFF);
-        uint8_t coronaB = static_cast<uint8_t>((g_nSunCoronaColor >> 8) & 0xFF);
+        uint8_t coronaR = static_cast<uint8_t>((nSunCoronaColor >> 24) & 0xFF);
+        uint8_t coronaG = static_cast<uint8_t>((nSunCoronaColor >> 16) & 0xFF);
+        uint8_t coronaB = static_cast<uint8_t>((nSunCoronaColor >> 8) & 0xFF);
 
         *reinterpret_cast<uint16_t*>(0xB7C4D0) = coreR;
         *reinterpret_cast<uint16_t*>(0xB7C4D2) = coreG;
@@ -1671,13 +1873,17 @@ void Process() {
     }
 
     // 14. Maintain Vehicle Speed Blur intensity
-    if (g_bVehicleBlurEnabled) {
-        *reinterpret_cast<int32_t*>(0x8D5104) = g_nVehicleBlurIntensity;
+    if (bVehicleBlurEnabled) {
+        *reinterpret_cast<int32_t*>(0x8D5104) = nVehicleBlurIntensity;
     }
 }
 
 void Shutdown() {
-    if (!g_bInitialized) return;
+    if (!bInitialized) return;
+
+	ResetTrafficLights();
+	RemoveTrafficLightHooks();
+	nGameThreadId.store(0, std::memory_order_release);
 
     MH_DisableHook(reinterpret_cast<void*>(0x6EAE80));
     MH_DisableHook(reinterpret_cast<void*>(0x6EB710));
@@ -1716,7 +1922,7 @@ void Shutdown() {
     ApplySunColorPatch(false);
     ApplyVehicleBlurPatch(false, 0);
 
-    if (g_bAircraftHeightLimitOperandsCaptured) {
+    if (bAircraftHeightLimitOperandsCaptured) {
         for (size_t i = 0; i < AIRCRAFT_HEIGHT_LIMIT_OPERANDS.size(); ++i) {
             plugin::patch::SetRaw(
                 AIRCRAFT_HEIGHT_LIMIT_OPERANDS[i],
@@ -1724,10 +1930,10 @@ void Shutdown() {
                 sizeof(g_AircraftHeightLimitOriginalOperands[i])
             );
         }
-        g_bAircraftHeightLimitOperandsCaptured = false;
+        bAircraftHeightLimitOperandsCaptured = false;
     }
     ApplySunEnabled(true);
-    g_bSunRenderOriginalOpcodesCaptured = false;
+    bSunRenderOriginalOpcodesCaptured = false;
 
     // Restore original jetpack max height global (100.0f default)
     plugin::patch::SetFloat(0x8703D8, 100.0f);
@@ -1747,7 +1953,7 @@ void Shutdown() {
     MH_RemoveHook(reinterpret_cast<void*>(0x6EB710));
     g_origWaterLevelInitialise = nullptr;
     g_origPreRenderWater = nullptr;
-    g_bInitialized = false;
+    bInitialized = false;
 }
 
 void SetAircraftHeightLimit(float limit) {
@@ -1872,7 +2078,7 @@ bool IsPlayerFireProof(uint16_t playerId) {
 }
 
 void TogglePlayerInfiniteSprint(bool enable) {
-    g_bInfiniteSprint = enable;
+    bInfiniteSprint = enable;
 
     uint8_t* pPlayerInfo = reinterpret_cast<uint8_t*>(0xB7CD98);
     if (pPlayerInfo) {
@@ -1888,61 +2094,61 @@ void TogglePlayerInfiniteSprint(bool enable) {
 }
 
 bool IsInfiniteSprintEnabled() {
-    return g_bInfiniteSprint;
+    return bInfiniteSprint;
 }
 
 void TogglePlayerSun(bool enable) {
-    g_bSunEnabled = enable;
+    bSunEnabled = enable;
     ApplySunEnabled(enable);
 }
 
 bool IsSunEnabled() {
-    return g_bSunEnabled;
+    return bSunEnabled;
 }
 
 void TogglePlayerMoon(bool enable) {
-    g_bMoonEnabled = enable;
+    bMoonEnabled = enable;
     ApplyMoonPatch(enable);
 }
 
 bool IsMoonEnabled() {
-    return g_bMoonEnabled;
+    return bMoonEnabled;
 }
 
 void TogglePlayerStars(bool enable) {
-    g_bStarsEnabled = enable;
+    bStarsEnabled = enable;
     ApplyStarsPatch(enable);
 }
 
 bool IsStarsEnabled() {
-    return g_bStarsEnabled;
+    return bStarsEnabled;
 }
 
 void TogglePlayerLowClouds(bool enable) {
-    g_bLowCloudsEnabled = enable;
+    bLowCloudsEnabled = enable;
     ApplyLowCloudsPatch(enable);
 }
 
 bool IsLowCloudsEnabled() {
-    return g_bLowCloudsEnabled;
+    return bLowCloudsEnabled;
 }
 
 void TogglePlayerFluffyClouds(bool enable) {
-    g_bFluffyCloudsEnabled = enable;
+    bFluffyCloudsEnabled = enable;
 }
 
 bool IsFluffyCloudsEnabled() {
-    return g_bFluffyCloudsEnabled;
+    return bFluffyCloudsEnabled;
 }
 
 void TogglePlayerRainbow(bool enable) {
-    g_bRainbowEnabled = enable;
+    bRainbowEnabled = enable;
     ApplyRainbowPatch(enable);
     *reinterpret_cast<float*>(0xC812E4) = enable ? 1.0f : 0.0f;
 }
 
 bool IsRainbowEnabled() {
-    return g_bRainbowEnabled;
+    return bRainbowEnabled;
 }
 
 bool SetWaterLevel(float level, bool includeWorldNonSeaLevel, bool includeWorldSeaLevel, bool includeOutsideWorldLevel) {
@@ -1956,11 +2162,11 @@ bool SetWaterLevel(float level, bool includeWorldNonSeaLevel, bool includeWorldS
     }
 
     g_fWaterLevel = level;
-    g_bWaterLevelOverrideEnabled =
+    bWaterLevelOverrideEnabled =
         includeWorldNonSeaLevel || includeWorldSeaLevel || includeOutsideWorldLevel;
-    g_bIncludeWorldNonSeaWater = includeWorldNonSeaLevel;
-    g_bIncludeWorldSeaWater = includeWorldSeaLevel;
-    g_bIncludeOutsideWorldWater = includeOutsideWorldLevel;
+    bIncludeWorldNonSeaWater = includeWorldNonSeaLevel;
+    bIncludeWorldSeaWater = includeWorldSeaLevel;
+    bIncludeOutsideWorldWater = includeOutsideWorldLevel;
     ApplyWaterLevelOverride();
 
     ClientLog(LogLevel::Info, std::format(
@@ -1983,10 +2189,10 @@ bool ResetWaterLevel() {
 
     SetOutsideWorldWaterLevel(0.0f);
     g_fWaterLevel = 0.0f;
-    g_bWaterLevelOverrideEnabled = false;
-    g_bIncludeWorldNonSeaWater = false;
-    g_bIncludeWorldSeaWater = false;
-    g_bIncludeOutsideWorldWater = false;
+    bWaterLevelOverrideEnabled = false;
+    bIncludeWorldNonSeaWater = false;
+    bIncludeWorldSeaWater = false;
+    bIncludeOutsideWorldWater = false;
     SetWaterRenderOrderEnabled(false);
     return worldVerticesAvailable;
 }
@@ -2001,10 +2207,10 @@ bool SetWaterWaveHeight(float height) {
     }
 
     if (height < 0.0f) {
-        g_bRestoreNativeWaterWaves = true;
+        bRestoreNativeWaterWaves = true;
         RestoreWaterWaveHeight();
     } else {
-        g_bRestoreNativeWaterWaves = false;
+        bRestoreNativeWaterWaves = false;
         g_fRequestedWaterWaveHeight = height;
         ApplyWaterWaveHeight(height * WATER_WAVE_PERCENT_SCALE);
     }
@@ -2017,11 +2223,11 @@ bool SetWaterWaveHeight(float height) {
 }
 
 float GetWaterWaveHeight() {
-    return g_bRestoreNativeWaterWaves ? 0.6f : g_fRequestedWaterWaveHeight;
+    return bRestoreNativeWaterWaves ? 0.6f : g_fRequestedWaterWaveHeight;
 }
 
 void TogglePlayerHUDComponents(uint32_t hudComponents) {
-    g_nHUDComponents = hudComponents;
+    nHUDComponents = hudComponents;
 
     // Apply patches for money and clock drawing based on HUD_COMPONENT_MONEY / HUD_COMPONENT_CLOCK bits
     ApplyMoneyPatch((hudComponents & HUD_COMPONENT_MONEY) != 0);
@@ -2029,7 +2235,7 @@ void TogglePlayerHUDComponents(uint32_t hudComponents) {
 }
 
 uint32_t GetPlayerHUDComponents() {
-    return g_nHUDComponents;
+    return nHUDComponents;
 }
 
 void SetPlayerHUDComponentsColour(uint32_t hudComponents, uint32_t intColour) {
@@ -2123,38 +2329,38 @@ uint32_t GetPlayerHUDComponentColour(uint32_t hudComponent) {
 }
 
 // Vision controls
-void ToggleNightVision(bool enable) { g_bNightVision = enable; }
-bool IsNightVisionEnabled() { return g_bNightVision; }
+void ToggleNightVision(bool enable) { bNightVision = enable; }
+bool IsNightVisionEnabled() { return bNightVision; }
 
-void ToggleThermalVision(bool enable) { g_bThermalVision = enable; }
-bool IsThermalVisionEnabled() { return g_bThermalVision; }
+void ToggleThermalVision(bool enable) { bThermalVision = enable; }
+bool IsThermalVisionEnabled() { return bThermalVision; }
 
 // Weapon reload mechanics
 void SetNoReload(bool enable) {
-    g_bNoReload = enable;
+    bNoReload = enable;
     ApplyNoReloadPatch(enable);
 }
-bool IsNoReloadEnabled() { return g_bNoReload; }
+bool IsNoReloadEnabled() { return bNoReload; }
 
 void ToggleSwitchReload(bool enable) {
-    g_bSwitchReload = enable;
+    bSwitchReload = enable;
     ApplySwitchReloadPatch(enable);
 }
-bool IsSwitchReloadEnabled() { return g_bSwitchReload; }
+bool IsSwitchReloadEnabled() { return bSwitchReload; }
 
-void ToggleQuickReload(bool enable) { g_bQuickReload = enable; }
-bool IsQuickReloadEnabled() { return g_bQuickReload; }
+void ToggleQuickReload(bool enable) { bQuickReload = enable; }
+bool IsQuickReloadEnabled() { return bQuickReload; }
 
 // Physics & movement controls
-void ToggleInfiniteOxygen(bool enable) { g_bInfiniteOxygen = enable; }
-bool IsInfiniteOxygenEnabled() { return g_bInfiniteOxygen; }
+void ToggleInfiniteOxygen(bool enable) { bInfiniteOxygen = enable; }
+bool IsInfiniteOxygenEnabled() { return bInfiniteOxygen; }
 
 void SetPlayerPedAnims(uint16_t playerId, uint8_t mode) {
     g_PlayerPedAnims[playerId] = mode;
-    g_bAnyPedAnims = false;
+    bAnyPedAnims = false;
     for (const auto& kv : g_PlayerPedAnims) {
         if (kv.second != 0) {
-            g_bAnyPedAnims = true;
+            bAnyPedAnims = true;
             break;
         }
     }
@@ -2166,20 +2372,20 @@ uint8_t GetPlayerPedAnims(uint16_t playerId) {
 }
 
 void TogglePlayerCursor(bool enable) {
-    g_bPlayerCursor = enable;
+    bPlayerCursor = enable;
     ToggleSampCursor(enable);
 }
-bool IsPlayerCursorEnabled() { return g_bPlayerCursor; }
+bool IsPlayerCursorEnabled() { return bPlayerCursor; }
 
 // Plane radar altimeter color
 void SetPlaneRadarColor(uint32_t color) {
     if (color == 0 || color == 0xFFFFFFFF) {
-        g_bPlaneRadarColorSet = false;
-        g_nPlaneRadarColor = 0xFFFFFFFF;
+        bPlaneRadarColorSet = false;
+        nPlaneRadarColor = 0xFFFFFFFF;
         ApplyPlaneRadarColorPatch(255, 255, 255, 255);
     } else {
-        g_bPlaneRadarColorSet = true;
-        g_nPlaneRadarColor = color;
+        bPlaneRadarColorSet = true;
+        nPlaneRadarColor = color;
         uint8_t r = static_cast<uint8_t>((color >> 24) & 0xFF);
         uint8_t g = static_cast<uint8_t>((color >> 16) & 0xFF);
         uint8_t b = static_cast<uint8_t>((color >> 8) & 0xFF);
@@ -2197,32 +2403,32 @@ void SetPlaneRadarColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 }
 
 uint32_t GetPlaneRadarColor() {
-    return g_nPlaneRadarColor;
+    return nPlaneRadarColor;
 }
 
 void GetPlaneRadarColor(uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a) {
-    r = static_cast<uint8_t>((g_nPlaneRadarColor >> 24) & 0xFF);
-    g = static_cast<uint8_t>((g_nPlaneRadarColor >> 16) & 0xFF);
-    b = static_cast<uint8_t>((g_nPlaneRadarColor >> 8) & 0xFF);
-    a = static_cast<uint8_t>(g_nPlaneRadarColor & 0xFF);
+    r = static_cast<uint8_t>((nPlaneRadarColor >> 24) & 0xFF);
+    g = static_cast<uint8_t>((nPlaneRadarColor >> 16) & 0xFF);
+    b = static_cast<uint8_t>((nPlaneRadarColor >> 8) & 0xFF);
+    a = static_cast<uint8_t>(nPlaneRadarColor & 0xFF);
 }
 
 // Sun color settings (hexadecimal RGBA)
 void SetSunColor(uint32_t coreColor, uint32_t coronaColor) {
-    g_bSunColorSet = true;
-    g_nSunCoreColor = coreColor;
-    g_nSunCoronaColor = coronaColor;
+    bSunColorSet = true;
+    nSunCoreColor = coreColor;
+    nSunCoronaColor = coronaColor;
     ApplySunColorPatch(true);
 }
 
 void ResetSunColor() {
-    g_bSunColorSet = false;
+    bSunColorSet = false;
     ApplySunColorPatch(false);
 }
 
-bool IsSunColorSet() { return g_bSunColorSet; }
-uint32_t GetSunCoreColor() { return g_nSunCoreColor; }
-uint32_t GetSunCoronaColor() { return g_nSunCoronaColor; }
+bool IsSunColorSet() { return bSunColorSet; }
+uint32_t GetSunCoreColor() { return nSunCoreColor; }
+uint32_t GetSunCoronaColor() { return nSunCoronaColor; }
 
 // Moon color settings (hexadecimal RGBA)
 void SetMoonColor(uint32_t color)
@@ -2231,30 +2437,154 @@ void SetMoonColor(uint32_t color)
 		ResetMoonColor();
 		return;
 	}
-	g_bMoonColorSet = true;
-	g_nMoonColor = color;
+	bMoonColorSet = true;
+	nMoonColor = color;
 	InstallMoonHook();
 }
 
 void ResetMoonColor()
 {
-	g_bMoonColorSet = false;
-	g_nMoonColor = 0xFFFFFFFF;
+	bMoonColorSet = false;
+	nMoonColor = 0xFFFFFFFF;
 	RemoveMoonHook();
 }
 
-bool IsMoonColorSet() { return g_bMoonColorSet; }
-uint32_t GetMoonColor() { return g_nMoonColor; }
+bool IsMoonColorSet() { return bMoonColorSet; }
+uint32_t GetMoonColor() { return nMoonColor; }
 
 // Vehicle speed blur motion toggle
 void ToggleVehicleBlur(bool enable, uint8_t intensity) {
-    g_bVehicleBlurEnabled = enable;
-    g_nVehicleBlurIntensity = intensity > 0 ? intensity : 36;
-    ApplyVehicleBlurPatch(enable, g_nVehicleBlurIntensity);
+    bVehicleBlurEnabled = enable;
+    nVehicleBlurIntensity = intensity > 0 ? intensity : 36;
+    ApplyVehicleBlurPatch(enable, nVehicleBlurIntensity);
 }
 
-bool IsVehicleBlurEnabled() { return g_bVehicleBlurEnabled; }
-uint8_t GetVehicleBlurIntensity() { return g_nVehicleBlurIntensity; }
+bool IsVehicleBlurEnabled() { return bVehicleBlurEnabled; }
+uint8_t GetVehicleBlurIntensity() { return nVehicleBlurIntensity; }
+
+// Traffic-light controls (atomic, thread-safe reads; safe from main thread or packet thread)
+bool SetTrafficLightState(uint8_t direction, uint8_t state) {
+	if (!bTrafficLightHooksInstalled.load(std::memory_order_acquire)) {
+		ClientLog(LogLevel::Warning, "SetTrafficLightState ignored: traffic-light hooks unavailable");
+		return false;
+	}
+
+	if (state != TRAFFIC_LIGHT_AUTO && state > TRAFFIC_LIGHT_OFF) {
+		ClientLog(LogLevel::Warning, std::format("SetTrafficLightState: invalid state {}", state));
+		return false;
+	}
+
+	switch (direction) {
+	case TRAFFIC_LIGHT_DIR_ALL:
+		nTrafficLightOverrideNS.store(state, std::memory_order_release);
+		nTrafficLightOverrideWE.store(state, std::memory_order_release);
+		break;
+	case TRAFFIC_LIGHT_DIR_NORTH_SOUTH:
+		nTrafficLightOverrideNS.store(state, std::memory_order_release);
+		break;
+	case TRAFFIC_LIGHT_DIR_WEST_EAST:
+		nTrafficLightOverrideWE.store(state, std::memory_order_release);
+		break;
+	case TRAFFIC_LIGHT_DIR_PEDS:
+		nTrafficLightOverridePeds.store(state, std::memory_order_release);
+		break;
+	default:
+		ClientLog(LogLevel::Warning, std::format("SetTrafficLightState: invalid direction {}", direction));
+		return false;
+	}
+
+	return true;
+}
+
+uint8_t GetTrafficLightState(uint8_t direction) {
+	switch (direction) {
+	case TRAFFIC_LIGHT_DIR_ALL:
+	case TRAFFIC_LIGHT_DIR_NORTH_SOUTH: {
+		const uint8_t overrideState = nTrafficLightOverrideNS.load(std::memory_order_acquire);
+		if (overrideState != TRAFFIC_LIGHT_AUTO) {
+			return overrideState;
+		}
+		return nCachedNativeLightNS.load(std::memory_order_acquire);
+	}
+
+	case TRAFFIC_LIGHT_DIR_WEST_EAST: {
+		const uint8_t overrideState = nTrafficLightOverrideWE.load(std::memory_order_acquire);
+		if (overrideState != TRAFFIC_LIGHT_AUTO) {
+			return overrideState;
+		}
+		return nCachedNativeLightWE.load(std::memory_order_acquire);
+	}
+
+	case TRAFFIC_LIGHT_DIR_PEDS: {
+		const uint8_t overrideState = nTrafficLightOverridePeds.load(std::memory_order_acquire);
+		if (overrideState != TRAFFIC_LIGHT_AUTO) {
+			return overrideState;
+		}
+		return nCachedNativeLightPeds.load(std::memory_order_acquire);
+	}
+
+	default:
+		return TRAFFIC_LIGHT_UNKNOWN;
+	}
+}
+
+bool SetTrafficMovementAllowed(uint8_t direction, bool allowed) {
+	return SetTrafficLightState(direction, allowed ? TRAFFIC_LIGHT_GREEN : TRAFFIC_LIGHT_RED);
+}
+
+bool IsTrafficMovementAllowed(uint8_t direction) {
+	return GetTrafficLightState(direction) == TRAFFIC_LIGHT_GREEN;
+}
+
+void ResetTrafficLights() {
+	nTrafficLightOverrideNS.store(TRAFFIC_LIGHT_AUTO, std::memory_order_release);
+	nTrafficLightOverrideWE.store(TRAFFIC_LIGHT_AUTO, std::memory_order_release);
+	nTrafficLightOverridePeds.store(TRAFFIC_LIGHT_AUTO, std::memory_order_release);
+}
+
+bool AreTrafficLightsOverridden() {
+	return nTrafficLightOverrideNS.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO ||
+	       nTrafficLightOverrideWE.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO ||
+	       nTrafficLightOverridePeds.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO;
+}
+
+bool IsTrafficLightOverridden(uint8_t direction) {
+	switch (direction) {
+	case TRAFFIC_LIGHT_DIR_ALL:
+		return nTrafficLightOverrideNS.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO ||
+		       nTrafficLightOverrideWE.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO;
+	case TRAFFIC_LIGHT_DIR_NORTH_SOUTH:
+		return nTrafficLightOverrideNS.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO;
+	case TRAFFIC_LIGHT_DIR_WEST_EAST:
+		return nTrafficLightOverrideWE.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO;
+	case TRAFFIC_LIGHT_DIR_PEDS:
+		return nTrafficLightOverridePeds.load(std::memory_order_acquire) != TRAFFIC_LIGHT_AUTO;
+	default:
+		return false;
+	}
+}
+
+bool AreTrafficLightHooksInstalled() {
+	return bTrafficLightHooksInstalled.load(std::memory_order_acquire);
+}
+
+uint8_t ResolveTrafficLightDirection(float headingDeg) {
+	if (!std::isfinite(headingDeg)) {
+		return TRAFFIC_LIGHT_DIR_ALL;
+	}
+
+	headingDeg = std::fmod(headingDeg, 360.0f);
+	if (headingDeg < 0.0f) {
+		headingDeg += 360.0f;
+	}
+
+	// Matches CTrafficLights::FindTrafficLightTypeFromOrientation (0x49D4D0)
+	if ((headingDeg <= 60.0f || headingDeg >= 150.0f) &&
+	    (headingDeg <= 240.0f || headingDeg >= 330.0f)) {
+		return TRAFFIC_LIGHT_DIR_WEST_EAST;
+	}
+	return TRAFFIC_LIGHT_DIR_NORTH_SOUTH;
+}
 
 // Pause menu tracking
 bool IsLocalPlayerInPauseMenu() {
@@ -2266,21 +2596,21 @@ void ClearAllStates() {
     g_fAircraftHeightLimitForGame = 800.0f;
     ApplyAircraftHeightLimitOperandPointers();
     g_fJetpackHeightLimit  = 100.0f;
-    g_bInfiniteSprint       = false;
-    g_bSunEnabled           = true;
+    bInfiniteSprint       = false;
+    bSunEnabled           = true;
     ApplySunEnabled(true);
 
-    g_bMoonEnabled          = true;
-    g_bStarsEnabled         = true;
-    g_bLowCloudsEnabled     = true;
-    g_bFluffyCloudsEnabled  = true;
-    g_bRainbowEnabled       = true;
+    bMoonEnabled          = true;
+    bStarsEnabled         = true;
+    bLowCloudsEnabled     = true;
+    bFluffyCloudsEnabled  = true;
+    bRainbowEnabled       = true;
     ResetWaterLevel();
-    g_bRestoreNativeWaterWaves = false;
+    bRestoreNativeWaterWaves = false;
     g_fRequestedWaterWaveHeight = 0.0f;
     ApplyWaterWaveHeight(0.0f);
 
-    g_nHUDComponents        = HUD_COMPONENT_ALL;
+    nHUDComponents        = HUD_COMPONENT_ALL;
     g_HUDColours            = HUDColoursOverride();
 
     ApplyMoonPatch(true);
@@ -2305,46 +2635,48 @@ void ClearAllStates() {
         *reinterpret_cast<bool*>(pPlayerInfo + 0x14E) = false;
     }
 
-    g_bNightVision = false;
+    bNightVision = false;
     keep_byte(0xC402B8, false, s_bNightVisionActive);
-    g_bThermalVision = false;
+    bThermalVision = false;
     keep_byte(0xC402B9, false, s_bThermalVisionActive);
 
-    g_bNoReload = false;
+    bNoReload = false;
     ApplyNoReloadPatch(false);
 
-    g_bSwitchReload = true;
+    bSwitchReload = true;
     ApplySwitchReloadPatch(true);
 
-    g_bQuickReload = false;
+    bQuickReload = false;
 
-    g_bInfiniteOxygen = false;
+    bInfiniteOxygen = false;
     keep_byte(0x96916E, false, s_bInfiniteOxygenActive);
 
     g_PlayerPedAnims.clear();
-    g_bAnyPedAnims = false;
+    bAnyPedAnims = false;
 
-    if (g_bPlayerCursor) {
-        g_bPlayerCursor = false;
+    if (bPlayerCursor) {
+        bPlayerCursor = false;
         ToggleSampCursor(false);
     }
 
-    g_bPlaneRadarColorSet = false;
-    g_nPlaneRadarColor = 0xFFFFFFFF;
+    bPlaneRadarColorSet = false;
+    nPlaneRadarColor = 0xFFFFFFFF;
     ApplyPlaneRadarColorPatch(255, 255, 255, 255);
 
-    g_bSunColorSet = false;
-    g_nSunCoreColor = 0xFFFFFFFF;
-    g_nSunCoronaColor = 0xFFFFFFFF;
+    bSunColorSet = false;
+    nSunCoreColor = 0xFFFFFFFF;
+    nSunCoronaColor = 0xFFFFFFFF;
     ApplySunColorPatch(false);
 
-    g_bMoonColorSet = false;
-    g_nMoonColor = 0xFFFFFFFF;
+    bMoonColorSet = false;
+    nMoonColor = 0xFFFFFFFF;
 	RemoveMoonHook();
 
-	g_bVehicleBlurEnabled = false;
-    g_nVehicleBlurIntensity = 36;
+	bVehicleBlurEnabled = false;
+    nVehicleBlurIntensity = 36;
     ApplyVehicleBlurPatch(false, 0);
+
+    ResetTrafficLights();
 
     s_bMenuWasActive = false;
     s_nMenuLastPage = 0;

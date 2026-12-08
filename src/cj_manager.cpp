@@ -32,8 +32,8 @@ namespace CJManager {
 static std::unordered_map<uint16_t, CJSkinState> g_cachedStates;
 static std::unordered_set<CPlayerData*> g_customAllocatedPlayerData;
 static std::unordered_set<CPedClothesDesc*> g_customAllocatedClothesDesc;
-static bool g_bInitialized = false;
-static bool g_bInRebuild = false;
+static bool bInitialized = false;
+static bool bInRebuild = false;
 
 // Hook typedef and original pointer for CPed::SetModelIndex
 using CPed_SetModelIndex_t = void(__thiscall*)(CPed*, unsigned int);
@@ -381,7 +381,7 @@ void FreeCustomPedPlayerData(CPed* pPed)
 
 static void __fastcall Hook_CPed_SetModelIndex(CPed* thisPed, void* edx, unsigned int modelIndex)
 {
-	if (g_bInRebuild) {
+	if (bInRebuild) {
 		if (orig_CPed_SetModelIndex) {
 			orig_CPed_SetModelIndex(thisPed, modelIndex);
 		}
@@ -389,7 +389,7 @@ static void __fastcall Hook_CPed_SetModelIndex(CPed* thisPed, void* edx, unsigne
 	}
 
 	if (modelIndex == 0) {
-		g_bInRebuild = true;
+		bInRebuild = true;
 		EnsureClothesSystemInitialized();
 		EnsurePedIsCJ(thisPed);
 
@@ -417,7 +417,7 @@ static void __fastcall Hook_CPed_SetModelIndex(CPed* thisPed, void* edx, unsigne
 		}
 
 		thisPed->m_nModelIndex = 0;
-		g_bInRebuild = false;
+		bInRebuild = false;
 		return;
 	}
 
@@ -431,7 +431,7 @@ static void __fastcall Hook_CPed_SetModelIndex(CPed* thisPed, void* edx, unsigne
 
 bool Initialize()
 {
-	if (g_bInitialized) return true;
+	if (bInitialized) return true;
 
 	MH_Initialize();
 
@@ -456,13 +456,13 @@ bool Initialize()
 		reinterpret_cast<void**>(&orig_RequestTexture));
 	MH_EnableHook(reinterpret_cast<void*>(0x5A4220));
 
-	g_bInitialized = true;
+	bInitialized = true;
 	return true;
 }
 
 void Shutdown()
 {
-	if (!g_bInitialized) return;
+	if (!bInitialized) return;
 
 	MH_DisableHook(reinterpret_cast<void*>(0x5E4880));
 	MH_RemoveHook(reinterpret_cast<void*>(0x5E4880));
@@ -484,7 +484,7 @@ void Shutdown()
 	g_customAllocatedPlayerData.clear();
 
 	g_cachedStates.clear();
-	g_bInitialized = false;
+	bInitialized = false;
 }
 
 static inline eClothesModelPart GetModelPartForTextureSlot(uint8_t slot)
@@ -684,8 +684,8 @@ bool RebuildCJ(CPed* pPed)
 	AccessoryBackup accBackup;
 	BackupAccessories(pPed, accBackup);
 
-	bool previousRebuild = g_bInRebuild;
-	g_bInRebuild = true;
+	bool previousRebuild = bInRebuild;
+	bInRebuild = true;
 
 	bool bSuccess = SafeConstructAndSetModel(pClothesDesc, pPed);
 	if (bSuccess) {
@@ -701,7 +701,7 @@ bool RebuildCJ(CPed* pPed)
 		ClientLog(LogLevel::Error, "SafeConstructAndSetModel failed with SEH exception in RebuildCJ");
 	}
 
-	g_bInRebuild = previousRebuild;
+	bInRebuild = previousRebuild;
 	RestoreAccessories(accBackup);
 	return bSuccess;
 }

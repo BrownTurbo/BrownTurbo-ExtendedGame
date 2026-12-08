@@ -23,6 +23,8 @@ struct RoadNavi {
 	uint8_t rightLanes = 0;
 	float dirX = 0.0f;
 	float dirY = 0.0f;
+	uint8_t trafficLightDir = TRAFFIC_LIGHT_DIR_ALL; // 0=none/all, 1=North-South cycle, 2=West-East cycle
+	bool trafficLightSameDir = false;
 };
 
 struct RoadNode {
@@ -127,6 +129,12 @@ struct TrafficQueryResult {
 	TrafficSteeringTarget steering;
 	RoadRaycastResult raycast;
 	std::vector<TrafficTurnOption> turnOptions;
+
+	// Traffic-light state facing the current movement direction
+	uint8_t trafficLightDir = TRAFFIC_LIGHT_DIR_ALL;   // TRAFFIC_LIGHT_DIR_* (0 if unknown / no light)
+	uint8_t trafficLightState = TRAFFIC_LIGHT_OFF;     // TRAFFIC_LIGHT_* color (default OFF when unknown)
+	bool movementAllowed = false;                      // True when cars may proceed (Green)
+	bool hasTrafficLight = false;
 };
 
 // Legacy/Compatibility Road Side Result

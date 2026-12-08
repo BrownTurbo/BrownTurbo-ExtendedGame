@@ -19,8 +19,8 @@
 
 namespace PacketHandler {
 
-static bool g_bHooked = false;
-static bool g_bHandshakeConfirmed = false;
+static bool bHooked = false;
+static bool bHandshakeConfirmed = false;
 static uint32_t s_lastAuthRetryTick = 0;
 static uint32_t s_handshakeRetryCount = 0;
 
@@ -76,7 +76,7 @@ bool OnReceivePacket(Packet* p)
 	// Client disconnection from server: clear all cached clothing and gameplay states
 	if (packetId == ID_DISCONNECTION_NOTIFICATION || packetId == ID_CONNECTION_LOST) {
 		ClientLog(LogLevel::Info, "Disconnected from server, clearing states...");
-		g_bHandshakeConfirmed = false;
+		bHandshakeConfirmed = false;
 		s_handshakeRetryCount = 0;
 		CJManager::ClearAllCachedStates();
 		GameExtensions::ClearAllStates();
@@ -90,8 +90,8 @@ bool OnReceivePacket(Packet* p)
 		return true;
 	}
 
-	if (!g_bHandshakeConfirmed) {
-		g_bHandshakeConfirmed = true;
+	if (!bHandshakeConfirmed) {
+		bHandshakeConfirmed = true;
 		s_handshakeRetryCount = 0;
 		ClientLog(LogLevel::Info, "Packet 252 received from server, handshake confirmed!");
 	}
@@ -312,7 +312,7 @@ bool OnReceivePacket(Packet* p)
 	}
 
 	case CJ_ACTION_HANDSHAKE_ACK: {
-		g_bHandshakeConfirmed = true;
+		bHandshakeConfirmed = true;
 		s_handshakeRetryCount = 0;
 		ClientLog(LogLevel::Info, "Handshake ACK received from server, communication channel established!");
 		break;
@@ -768,6 +768,48 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
+	case EXTENDEDGAME_ACTION_SET_TRAFFIC_LIGHT: {
+		uint8_t direction = TRAFFIC_LIGHT_DIR_ALL;
+		uint8_t state = TRAFFIC_LIGHT_AUTO;
+
+		if (bs.Read(direction) && bs.Read(state)) {
+			GameExtensions::SetTrafficLightState(direction, state);
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_TRAFFIC_LIGHT: direction={}, state={}", direction, state));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_TRAFFIC_MOVEMENT: {
+		uint8_t direction = TRAFFIC_LIGHT_DIR_ALL;
+		uint8_t allowed = 0;
+
+		if (bs.Read(direction) && bs.Read(allowed)) {
+			GameExtensions::SetTrafficMovementAllowed(direction, allowed != 0);
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_TRAFFIC_MOVEMENT: direction={}, allowed={}", direction, allowed));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS: {
+		GameExtensions::ResetTrafficLights();
+		ClientLog(LogLevel::Info, "EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS received");
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ: {
+		uint16_t requestId = 0;
+		uint8_t direction = TRAFFIC_LIGHT_DIR_ALL;
+		if (bs.Read(requestId) && bs.Read(direction)) {
+			const uint8_t state = GameExtensions::GetTrafficLightState(direction);
+			const uint8_t valid = (state != TRAFFIC_LIGHT_UNKNOWN) ? 1 : 0;
+			const uint8_t movementAllowed = (state == TRAFFIC_LIGHT_GREEN) ? 1 : 0;
+			const uint8_t isOverridden = GameExtensions::IsTrafficLightOverridden(direction) ? 1 : 0;
+
+			SendTrafficLightStateResponse(requestId, direction, state, movementAllowed, isOverridden, valid);
+		}
+		break;
+	}
+
 	case EXTENDEDGAME_ACTION_QUERY_TRAFFIC_REQ: {
 		float lookahead = 12.0f;
 		bs.Read(lookahead);
@@ -784,7 +826,11 @@ bool OnReceivePacket(Packet* p)
 
 			SendTrafficQueryResponse(tRes.status, tRes.lane.side, tRes.lane.laneIndex, tRes.lane.totalLanesOnSide,
 				tRes.lane.currentLateralDeviation, tRes.steering.targetPos.x, tRes.steering.targetPos.y, tRes.steering.targetPos.z,
-				tRes.raycast.inclineDeg, tRes.isCustomRoad, tRes.customRoadObjectId);
+				tRes.raycast.inclineDeg, tRes.isCustomRoad, tRes.customRoadObjectId,
+				tRes.trafficLightDir,
+				tRes.trafficLightState,
+				tRes.movementAllowed ? 1 : 0,
+				tRes.hasTrafficLight ? 1 : 0);
 		}
 		break;
 	}
@@ -799,11 +845,11 @@ bool OnReceivePacket(Packet* p)
 
 bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 {
-	if (!g_bHooked) return true;
+	if (!bHooked) return true;
 
 	if (id == RPC_InitGame) {
 		ClientLog(LogLevel::Info, "Received RPC_InitGame (139), session initializing; sending handshake pong...");
-		g_bHandshakeConfirmed = false;
+		bHandshakeConfirmed = false;
 		s_handshakeRetryCount = 0;
 		s_lastAuthRetryTick = GetTickCount();
 		CJManager::ClearAllCachedStates();
@@ -817,7 +863,7 @@ bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 
 	if (id == RPC_GameModeRestart) {
 		ClientLog(LogLevel::Info, "Received RPC_GameModeRestart (142), session resetting; sending handshake pong...");
-		g_bHandshakeConfirmed = false;
+		bHandshakeConfirmed = false;
 		s_handshakeRetryCount = 0;
 		s_lastAuthRetryTick = GetTickCount();
 		CJManager::ClearAllCachedStates();
@@ -847,10 +893,10 @@ bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 
 bool OnSendRpc(int& id, RakNet::BitStream* bs, PacketPriority& priority, PacketReliability& reliability, char& ord_channel, bool& sh_timestamp)
 {
-	if (!g_bHooked) return true;
+	if (!bHooked) return true;
 
 	if (id == RPC_RequestClass || id == RPC_RequestSpawn) {
-		if (!g_bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
+		if (!bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
 			ClientLog(LogLevel::Info, std::format("RPC {} sent, announcing presence with Handshake Pong...", id));
 			SendHandshakePong(0);
 		}
@@ -860,7 +906,7 @@ bool OnSendRpc(int& id, RakNet::BitStream* bs, PacketPriority& priority, PacketR
 
 void RequestPlayerSync(uint16_t targetPlayerId)
 {
-	if (!g_bHooked || !rakhook::initialized) return;
+	if (!bHooked || !rakhook::initialized) return;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -875,7 +921,7 @@ void RequestPlayerSync(uint16_t targetPlayerId)
 
 void SendHandshakePong(uint32_t challenge)
 {
-	if (!g_bHooked || !rakhook::initialized || !rakhook::orig) return;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig) return;
 
 	if (!rakhook::orig->IsConnected()) {
 		ClientLog(LogLevel::Info, "SendHandshakePong skipped: rakclient is not connected to server yet");
@@ -902,7 +948,7 @@ void SendHandshakePong(uint32_t challenge)
 
 bool SendPauseMenuEvent(uint8_t eventType, uint8_t fromPage, uint8_t toPage)
 {
-	if (!g_bHooked || !rakhook::initialized || !rakhook::orig) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig) return false;
 	if (!rakhook::orig->IsConnected()) return false;
 
 	RakNet::BitStream bs;
@@ -925,7 +971,7 @@ bool SendPauseMenuEvent(uint8_t eventType, uint8_t fromPage, uint8_t toPage)
 
 bool SendRoadStatusEvent(uint8_t status, int32_t closestNodeId, float distanceToRoad, float roadAngle, float vehicleAngle)
 {
-	if (!g_bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -949,7 +995,7 @@ bool SendRoadStatusEvent(uint8_t status, int32_t closestNodeId, float distanceTo
 
 bool SendGPSEvent(uint8_t eventType, float remainingDistance)
 {
-	if (!g_bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -970,9 +1016,13 @@ bool SendGPSEvent(uint8_t eventType, float remainingDistance)
 
 bool SendTrafficQueryResponse(uint8_t status, int8_t side, uint8_t laneIndex, uint8_t totalLanes,
 	float lateralDeviation, float targetX, float targetY, float targetZ, float inclineDeg,
-	bool isCustomRoad, uint32_t customObjectId)
+	bool isCustomRoad, uint32_t customObjectId,
+	uint8_t trafficLightDir,
+	uint8_t trafficLightState,
+	uint8_t movementAllowed,
+	uint8_t hasTrafficLight)
 {
-	if (!g_bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -993,16 +1043,43 @@ bool SendTrafficQueryResponse(uint8_t status, int8_t side, uint8_t laneIndex, ui
 	bs.Write(inclineDeg);
 	bs.Write(static_cast<uint8_t>(isCustomRoad ? 1 : 0));
 	bs.Write(customObjectId);
+	bs.Write(trafficLightDir);
+	bs.Write(trafficLightState);
+	bs.Write(movementAllowed);
+	bs.Write(hasTrafficLight);
 
 	bool bSuccess = rakhook::send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
 	return bSuccess;
 }
 
+bool SendTrafficLightStateResponse(uint16_t requestId, uint8_t direction, uint8_t state,
+	uint8_t movementAllowed, uint8_t isOverridden, uint8_t valid)
+{
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+
+	RakNet::BitStream bs;
+	const uint8_t packetId = EXTENDEDGAME_PACKET_ID;
+	const uint16_t targetId = CJ_LOCAL_PLAYER_ID;
+	const uint8_t action = EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP;
+
+	bs.Write(packetId);
+	bs.Write(targetId);
+	bs.Write(action);
+	bs.Write(requestId);
+	bs.Write(direction);
+	bs.Write(state);
+	bs.Write(movementAllowed);
+	bs.Write(isOverridden);
+	bs.Write(valid);
+
+	return rakhook::send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
 void Process()
 {
-	if (!g_bHooked || !rakhook::initialized) return;
+	if (!bHooked || !rakhook::initialized) return;
 
-	if (!g_bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
+	if (!bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
 		uint32_t now = GetTickCount();
 		if (now - s_lastAuthRetryTick >= 2500) {
 			s_lastAuthRetryTick = now;
@@ -1017,12 +1094,12 @@ void Process()
 
 bool Initialize()
 {
-	if (g_bHooked) return true;
+	if (bHooked) return true;
 
 	rakhook::on_receive_packet += OnReceivePacket;
 	rakhook::on_receive_rpc += OnReceiveRpc;
 	rakhook::on_send_rpc += OnSendRpc;
-	g_bHooked = true;
+	bHooked = true;
 
 	ClientLog(LogLevel::Info, "PacketHandler::Initialize: hooks registered");
 
@@ -1035,8 +1112,8 @@ bool Initialize()
 
 void Shutdown()
 {
-	g_bHooked = false;
-	g_bHandshakeConfirmed = false;
+	bHooked = false;
+	bHandshakeConfirmed = false;
 	ClientLog(LogLevel::Info, "PacketHandler::Shutdown: unhooked");
 }
 

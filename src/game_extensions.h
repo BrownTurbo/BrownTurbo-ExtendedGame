@@ -124,6 +124,19 @@ void ToggleVehicleBlur(bool enable, uint8_t intensity = 36);
 bool IsVehicleBlurEnabled();
 uint8_t GetVehicleBlurIntensity();
 
+// Traffic lights (Green/Yellow/Red + movement allowance)
+// direction: TRAFFIC_LIGHT_DIR_ALL / NORTH_SOUTH / WEST_EAST / PEDS
+// state: TRAFFIC_LIGHT_GREEN / YELLOW / RED / OFF / AUTO (255 clears override)
+bool SetTrafficLightState(uint8_t direction, uint8_t state);
+uint8_t GetTrafficLightState(uint8_t direction);
+bool SetTrafficMovementAllowed(uint8_t direction, bool allowed);
+bool IsTrafficMovementAllowed(uint8_t direction);
+void ResetTrafficLights();
+bool AreTrafficLightsOverridden();
+bool IsTrafficLightOverridden(uint8_t direction);
+bool AreTrafficLightHooksInstalled();
+uint8_t ResolveTrafficLightDirection(float headingDeg);
+
 // Pause menu tracking
 bool IsLocalPlayerInPauseMenu();
 

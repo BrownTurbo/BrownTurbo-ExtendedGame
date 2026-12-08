@@ -12,11 +12,16 @@
     #error "Please include <Pawn.RakNet as it is a requirement for extendedgame."
 #endif
 
-#define EXTGAME:: extg_
+#define EXTGAME:: n
 
 // Packet Identification
 #define EXTENDEDGAME_PACKET_ID          (252)
-#define EXTENDEDGAME_TARGET_LOCAL_PLAYER (0xFFFF)
+#if !defined EXTENDEDGAME_TARGET_LOCAL_PLAYER
+    #define EXTENDEDGAME_TARGET_LOCAL_PLAYER (0xFFFF)
+#endif
+#if !defined CJ_LOCAL_PLAYER_ID
+    #define CJ_LOCAL_PLAYER_ID             (0xFFFF)
+#endif
 
 // Versioning & Protocol Magic
 #define EXTENDEDGAME_HANDSHAKE_MAGIC    (0x42544547) // 'BTEG' (BrownTurbo ExtendedGame)
@@ -117,6 +122,29 @@
 #define EXTENDEDGAME_ACTION_CLEAR_CUSTOM_ROADS        (68)
 #define EXTENDEDGAME_ACTION_QUERY_TRAFFIC_REQ         (69)
 #define EXTENDEDGAME_ACTION_QUERY_TRAFFIC_RESP        (70)
+
+// ExtendedGame Traffic Light Actions (Actions 71..75)
+#define EXTENDEDGAME_ACTION_SET_TRAFFIC_LIGHT         (71)
+#define EXTENDEDGAME_ACTION_SET_TRAFFIC_MOVEMENT      (72)
+#define EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS      (73)
+#define EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ     (74)
+#define EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP    (75)
+
+// Traffic Light Color States (matches GTA:SA eTrafficLightsState)
+#define TRAFFIC_LIGHT_GREEN                           (0)
+#define TRAFFIC_LIGHT_YELLOW                          (1)
+#define TRAFFIC_LIGHT_RED                             (2)
+#define TRAFFIC_LIGHT_OFF                             (3)
+#define TRAFFIC_LIGHT_UNKNOWN                         (254)
+#define TRAFFIC_LIGHT_AUTO                            (255)
+
+// Traffic Light Directions (matches GTA:SA eTrafficLightsDirection + Peds)
+// DIR_ALL applies to NS + WE car cycles on setters, and returns NS (Cars1) on getters.
+// DIR_PEDS controls the pedestrian walk signal, not ped AI crossing paths.
+#define TRAFFIC_LIGHT_DIR_ALL                         (0)
+#define TRAFFIC_LIGHT_DIR_NORTH_SOUTH                 (1)
+#define TRAFFIC_LIGHT_DIR_WEST_EAST                   (2)
+#define TRAFFIC_LIGHT_DIR_PEDS                        (3)
 
 // Road Side Status
 #define ROAD_STATUS_INVALID_NODE                      (0)
@@ -302,6 +330,56 @@ static stock EXTGAME::PlayerCJModel[MAX_PLAYERS][CJ_SLOT_COUNT][32];
 static stock bool:EXTGAME::PlayerHasPlugin[MAX_PLAYERS];
 static stock EXTGAME::PlayerPluginVersion[MAX_PLAYERS];
 static stock bool:EXTGAME::PlayerPluginChecked[MAX_PLAYERS];
+
+#define MAX_PENDING_TRAFFIC_LIGHT_REQS (16)
+#define TRAFFIC_LIGHT_PROBE_REQ_ID     (0xFFFF)
+
+static stock bool:EXTGAME::PlayerTrafficLightConfirmed[MAX_PLAYERS];
+static stock EXTGAME::PlayerTrafficLightState[MAX_PLAYERS][4];
+static stock bool:EXTGAME::PlayerTrafficLightAllowed[MAX_PLAYERS][4];
+static stock bool:EXTGAME::PlayerTrafficLightOverridden[MAX_PLAYERS][4];
+static stock EXTGAME::PendingTLReqId[MAX_PLAYERS][MAX_PENDING_TRAFFIC_LIGHT_REQS];
+static stock EXTGAME::PendingTLReqDir[MAX_PLAYERS][MAX_PENDING_TRAFFIC_LIGHT_REQS];
+static stock EXTGAME::PendingTLReqCursor[MAX_PLAYERS];
+static stock EXTGAME::NextTrafficLightReqId = 1;
+
+// Sends a non-mutating capability probe (requestId = 0xFFFF).
+stock EXTGAME::ProbeTrafficLightCapability(playerid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ,
+        PR_UINT16, TRAFFIC_LIGHT_PROBE_REQ_ID,
+        PR_UINT8, TRAFFIC_LIGHT_DIR_ALL
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock EXTGAME::ResetPlayerTrafficLightCache(playerid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return 0;
+    EXTGAME::PlayerTrafficLightConfirmed[playerid] = false;
+    for (new dir = 0; dir < 4; dir++) {
+        EXTGAME::PlayerTrafficLightState[playerid][dir] = TRAFFIC_LIGHT_UNKNOWN;
+        EXTGAME::PlayerTrafficLightAllowed[playerid][dir] = false;
+        EXTGAME::PlayerTrafficLightOverridden[playerid][dir] = false;
+    }
+    for (new slot = 0; slot < MAX_PENDING_TRAFFIC_LIGHT_REQS; slot++) {
+        EXTGAME::PendingTLReqId[playerid][slot] = 0;
+        EXTGAME::PendingTLReqDir[playerid][slot] = TRAFFIC_LIGHT_DIR_ALL;
+    }
+    EXTGAME::PendingTLReqCursor[playerid] = 0;
+    return 1;
+}
+
+stock bool:EXTGAME::HasTrafficLightSupport(playerid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return false;
+    return EXTGAME::PlayerHasPlugin[playerid] && EXTGAME::PlayerTrafficLightConfirmed[playerid];
+}
 
 // ExtendedGame server-side authoritative state storage
 static stock Float:EXTGAME::PlayerAircraftHeightLimit[MAX_PLAYERS];
@@ -2840,6 +2918,7 @@ public OnPlayerSpawn(playerid) {
 // 3. Hook OnPlayerDisconnect: Purge server state & notify clients
 public OnPlayerDisconnect(playerid, reason) {
     ResetPlayerCJData(playerid);
+    EXTGAME::ResetPlayerTrafficLightCache(playerid);
     EXTGAME::PlayerHasPlugin[playerid] = false;
     EXTGAME::PlayerPluginVersion[playerid] = 0;
     EXTGAME::PlayerPluginChecked[playerid] = false;
@@ -2965,6 +3044,7 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs) {
                 );
                 PR_SendPacket(ack, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
                 BS_Delete(ack);
+                EXTGAME::ProbeTrafficLightCapability(playerid);
 
                 if (!wasInstalled) {
                     printf("[ExtendedGame] Player %d confirmed BrownTurbo-ExtendedGame ASI (version 0x%04x).", playerid, version);
@@ -3013,9 +3093,19 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs) {
             CallLocalFunction("OnPlayerGPSEvent", "iif", playerid, eventType, remainingDistance);
             return 0; // Handled, discard packet
         } else if (actionid == EXTENDEDGAME_ACTION_QUERY_TRAFFIC_RESP) {
+            if (playerid < 0 || playerid >= MAX_PLAYERS) return 0;
+            if (targetid != EXTENDEDGAME_TARGET_LOCAL_PLAYER && targetid != playerid) return 0;
+
+            new unreadBits = 0;
+            BS_GetNumberOfUnreadBits(bs, unreadBits);
+            if (unreadBits < 232) return 0;
+
             new status, side, laneIndex, totalLanes;
             new Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg;
             new isCustomRoad, customObjectId;
+            new trafficLightDir = TRAFFIC_LIGHT_DIR_ALL;
+            new trafficLightState = TRAFFIC_LIGHT_UNKNOWN;
+            new movementAllowed, hasTrafficLight;
             BS_ReadValue(bs,
                 PR_UINT8, status,
                 PR_INT8, side,
@@ -3029,7 +3119,76 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs) {
                 PR_UINT8, isCustomRoad,
                 PR_UINT32, customObjectId
             );
-            CallLocalFunction("OnPlayerTrafficQuery", "iiiifffffii", playerid, status, side, laneIndex, totalLanes, lateralDeviation, targetX, targetY, targetZ, inclineDeg, isCustomRoad, customObjectId);
+            BS_GetNumberOfUnreadBits(bs, unreadBits);
+            if (unreadBits >= 32) {
+                EXTGAME::PlayerTrafficLightConfirmed[playerid] = true;
+                BS_ReadValue(bs,
+                    PR_UINT8, trafficLightDir,
+                    PR_UINT8, trafficLightState,
+                    PR_UINT8, movementAllowed,
+                    PR_UINT8, hasTrafficLight
+                );
+                if (trafficLightDir >= TRAFFIC_LIGHT_DIR_ALL && trafficLightDir <= TRAFFIC_LIGHT_DIR_PEDS) {
+                    EXTGAME::PlayerTrafficLightState[playerid][trafficLightDir] = trafficLightState;
+                    EXTGAME::PlayerTrafficLightAllowed[playerid][trafficLightDir] = (movementAllowed != 0);
+                }
+            }
+            CallLocalFunction("OnPlayerTrafficQuery", "iiiiifffffiiiiii", playerid, status, side, laneIndex, totalLanes,
+                lateralDeviation, targetX, targetY, targetZ, inclineDeg, (isCustomRoad != 0), customObjectId,
+                trafficLightDir, trafficLightState, (movementAllowed != 0), (hasTrafficLight != 0));
+            return 0; // Handled, discard packet
+        } else if (actionid == EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP) {
+            if (playerid < 0 || playerid >= MAX_PLAYERS) return 0;
+            if (targetid != EXTENDEDGAME_TARGET_LOCAL_PLAYER && targetid != playerid) return 0;
+
+            new unreadBits = 0;
+            BS_GetNumberOfUnreadBits(bs, unreadBits);
+            if (unreadBits < 56) return 0;
+
+            new requestId, direction, trafficLightState, movementAllowed, isOverridden, isValid;
+            BS_ReadValue(bs,
+                PR_UINT16, requestId,
+                PR_UINT8, direction,
+                PR_UINT8, trafficLightState,
+                PR_UINT8, movementAllowed,
+                PR_UINT8, isOverridden,
+                PR_UINT8, isValid
+            );
+
+            if (requestId == TRAFFIC_LIGHT_PROBE_REQ_ID) {
+                EXTGAME::PlayerTrafficLightConfirmed[playerid] = true;
+                if (isValid != 0 && direction >= TRAFFIC_LIGHT_DIR_ALL && direction <= TRAFFIC_LIGHT_DIR_PEDS) {
+                    EXTGAME::PlayerTrafficLightState[playerid][direction] = trafficLightState;
+                    EXTGAME::PlayerTrafficLightAllowed[playerid][direction] = (movementAllowed != 0);
+                    EXTGAME::PlayerTrafficLightOverridden[playerid][direction] = (isOverridden != 0);
+                }
+                return 0;
+            }
+
+            if (requestId == 0) return 0;
+
+            new matchedSlot = -1;
+            for (new slot = 0; slot < MAX_PENDING_TRAFFIC_LIGHT_REQS; slot++) {
+                if (EXTGAME::PendingTLReqId[playerid][slot] == requestId &&
+                    EXTGAME::PendingTLReqDir[playerid][slot] == direction) {
+                    matchedSlot = slot;
+                    break;
+                }
+            }
+            if (matchedSlot == -1) return 0;
+
+            EXTGAME::PendingTLReqId[playerid][matchedSlot] = 0;
+            EXTGAME::PlayerTrafficLightConfirmed[playerid] = true;
+
+            if (isValid != 0 && direction >= TRAFFIC_LIGHT_DIR_ALL && direction <= TRAFFIC_LIGHT_DIR_PEDS) {
+                EXTGAME::PlayerTrafficLightState[playerid][direction] = trafficLightState;
+                EXTGAME::PlayerTrafficLightAllowed[playerid][direction] = (movementAllowed != 0);
+                EXTGAME::PlayerTrafficLightOverridden[playerid][direction] = (isOverridden != 0);
+            }
+
+            CallLocalFunction("OnPlayerTrafficLightState", "iiiiiii",
+                playerid, requestId, direction, trafficLightState,
+                movementAllowed, isOverridden, isValid);
             return 0; // Handled, discard packet
         }
     }
@@ -3078,6 +3237,7 @@ public EXTG_OnPlayerPluginTimeout(playerid) {
 
 static stock _InitPlayerExtendedGame(playerid) {
     ResetPlayerCJData(playerid);
+    EXTGAME::ResetPlayerTrafficLightCache(playerid);
     EXTGAME::PlayerHasPlugin[playerid] = false;
     EXTGAME::PlayerPluginVersion[playerid] = 0;
     EXTGAME::PlayerPluginChecked[playerid] = false;
@@ -3368,7 +3528,13 @@ stock EXTGAME::ToggleRoadSideCheck(playerid, bool:enable, bool:autoWarn = true, 
     return 1;
 }
 
-forward OnPlayerTrafficQuery(playerid, status, side, laneIndex, totalLanes, Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg, bool:isCustomRoad, customObjectId);
+forward OnPlayerTrafficQuery(playerid, status, side, laneIndex, totalLanes,
+    Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg,
+    bool:isCustomRoad, customObjectId, trafficLightDir, trafficLightState,
+    bool:movementAllowed, bool:hasTrafficLight);
+
+forward OnPlayerTrafficLightState(playerid, requestId, direction, trafficLightState,
+    bool:movementAllowed, bool:isOverridden, bool:isValid);
 
 stock EXTGAME::RegisterCustomRoadObject(playerid, objectid, modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz, leftLanes = 1, rightLanes = 1, Float:width = 8.0) {
     new BitStream:bs = BS_New();
@@ -3450,4 +3616,121 @@ stock EXTGAME::RequestTrafficQuery(playerid, Float:lookahead = 12.0) {
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
+}
+
+// Mutating commands require confirmed traffic-light capability.
+stock EXTGAME::SetTrafficLightState(playerid, direction, trafficLightState) {
+    if (!EXTGAME::HasTrafficLightSupport(playerid)) return 0;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return 0;
+    if (trafficLightState < TRAFFIC_LIGHT_GREEN || (trafficLightState > TRAFFIC_LIGHT_OFF && trafficLightState != TRAFFIC_LIGHT_AUTO)) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_TRAFFIC_LIGHT,
+        PR_UINT8, direction,
+        PR_UINT8, trafficLightState
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock EXTGAME::SetTrafficMovementAllowed(playerid, direction, bool:allowed) {
+    if (!EXTGAME::HasTrafficLightSupport(playerid)) return 0;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_TRAFFIC_MOVEMENT,
+        PR_UINT8, direction,
+        PR_UINT8, allowed ? 1 : 0
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock EXTGAME::ResetTrafficLights(playerid) {
+    if (!EXTGAME::HasTrafficLightSupport(playerid)) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock EXTGAME::RequestTrafficLightState(playerid, direction = TRAFFIC_LIGHT_DIR_ALL) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return 0;
+
+    new requestId = EXTGAME::NextTrafficLightReqId++;
+    if (EXTGAME::NextTrafficLightReqId >= TRAFFIC_LIGHT_PROBE_REQ_ID) {
+        EXTGAME::NextTrafficLightReqId = 1;
+    }
+
+    new slot = EXTGAME::PendingTLReqCursor[playerid];
+    EXTGAME::PendingTLReqId[playerid][slot] = requestId;
+    EXTGAME::PendingTLReqDir[playerid][slot] = direction;
+    EXTGAME::PendingTLReqCursor[playerid] = (slot + 1) % MAX_PENDING_TRAFFIC_LIGHT_REQS;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ,
+        PR_UINT16, requestId,
+        PR_UINT8, direction
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return requestId;
+}
+
+stock EXTGAME::GetCachedTrafficLightState(playerid, direction = TRAFFIC_LIGHT_DIR_ALL) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return TRAFFIC_LIGHT_UNKNOWN;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return TRAFFIC_LIGHT_UNKNOWN;
+    return EXTGAME::PlayerTrafficLightState[playerid][direction];
+}
+
+stock bool:EXTGAME::IsCachedTrafficMovementAllowed(playerid, direction = TRAFFIC_LIGHT_DIR_ALL) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return false;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return false;
+    return EXTGAME::PlayerTrafficLightAllowed[playerid][direction];
+}
+
+stock bool:EXTGAME::AreCachedTrafficLightsOverridden(playerid, direction = TRAFFIC_LIGHT_DIR_ALL) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return false;
+    if (direction < TRAFFIC_LIGHT_DIR_ALL || direction > TRAFFIC_LIGHT_DIR_PEDS) return false;
+    return EXTGAME::PlayerTrafficLightOverridden[playerid][direction];
+}
+
+// Bounded heading-to-direction resolver.
+stock EXTGAME::ResolveTrafficLightDirection(Float:headingDeg) {
+    if ((_:headingDeg & 0x7F800000) == 0x7F800000) {
+        return TRAFFIC_LIGHT_DIR_ALL;
+    }
+    if (headingDeg < -360000.0 || headingDeg > 360000.0) {
+        return TRAFFIC_LIGHT_DIR_ALL;
+    }
+
+    headingDeg -= 360.0 * float(floatround(headingDeg / 360.0, floatround_floor));
+    if (headingDeg < 0.0 || headingDeg >= 360.0) {
+        headingDeg = 0.0;
+    }
+
+    // Matches CTrafficLights::FindTrafficLightTypeFromOrientation (0x49D4D0).
+    if ((headingDeg <= 60.0 || headingDeg >= 150.0) &&
+        (headingDeg <= 240.0 || headingDeg >= 330.0)) {
+        return TRAFFIC_LIGHT_DIR_WEST_EAST;
+    }
+    return TRAFFIC_LIGHT_DIR_NORTH_SOUTH;
 }

@@ -1,4 +1,5 @@
 #include "roads_manager.h"
+#include "game_extensions.h"
 #include "packet_handler.h"
 #include "main.h"
 #include "utils.h"
@@ -40,6 +41,21 @@ static float NormalizeAngleDiff(float diff)
 	while (diff < -180.0f) diff += 360.0f;
 	while (diff > 180.0f) diff -= 360.0f;
 	return diff;
+}
+
+static void FillTrafficLightInfo(TrafficQueryResult& result, const RoadNavi* navi, float headingDeg)
+{
+	if (navi && (navi->trafficLightDir == TRAFFIC_LIGHT_DIR_NORTH_SOUTH ||
+	             navi->trafficLightDir == TRAFFIC_LIGHT_DIR_WEST_EAST)) {
+		result.hasTrafficLight = true;
+		result.trafficLightDir = navi->trafficLightDir;
+	} else {
+		result.hasTrafficLight = false;
+		result.trafficLightDir = GameExtensions::ResolveTrafficLightDirection(headingDeg);
+	}
+
+	result.trafficLightState = GameExtensions::GetTrafficLightState(result.trafficLightDir);
+	result.movementAllowed   = (result.trafficLightState == TRAFFIC_LIGHT_GREEN);
 }
 
 #pragma pack(push, 1)
@@ -385,6 +401,10 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 			rNavi.dirX = static_cast<float>(rawNavi.dirX) / 100.0f;
 			rNavi.dirY = static_cast<float>(rawNavi.dirY) / 100.0f;
 
+			rNavi.trafficLightSameDir = ((rawNavi.flags1 >> 6) & 0x01) != 0;
+			const uint8_t cycleDir = static_cast<uint8_t>(rawNavi.flags2 & 0x03);
+			rNavi.trafficLightDir = (cycleDir == 1 || cycleDir == 2) ? cycleDir : TRAFFIC_LIGHT_DIR_ALL;
+
 			areaNaviToGlobal[area][j] = static_cast<int32_t>(m_navis.size());
 			m_navis.push_back(rNavi);
 		}
@@ -467,63 +487,140 @@ bool RoadsManager::LoadFromEnginePaths()
 	m_nodes.clear();
 	m_navis.clear();
 
-	bool hasPathData = false;
+	bool hasLoadedAreas = false;
 	for (int area = 0; area < NUM_PATH_MAP_AREAS; ++area) {
-		if (ThePaths.m_pPathNodes[area] && ThePaths.m_dwNumNodes[area] > 0) {
-			hasPathData = true;
+		if (ThePaths.m_pPathNodes[area] && ThePaths.m_dwNumVehicleNodes[area] > 0) {
+			hasLoadedAreas = true;
 			break;
 		}
 	}
 
-	if (!hasPathData) {
+	if (!hasLoadedAreas) {
 		ThePaths.UpdateStreaming(true);
 	}
 
-	uint32_t globalNodeId = 0;
+	std::vector<std::vector<int32_t>> areaNodeToGlobal(NUM_PATH_MAP_AREAS);
+	std::vector<std::vector<int32_t>> areaNaviToGlobal(NUM_PATH_MAP_AREAS);
+
+	// Pass 1: Load vehicle-only, non-water CPathNode entries and map (area, localNodeIdx) -> m_nodes index
 	for (int area = 0; area < NUM_PATH_MAP_AREAS; ++area) {
-		if (!ThePaths.m_pPathNodes[area]) continue;
+		CPathNode* pAreaNodes = ThePaths.m_pPathNodes[area];
+		const uint32_t numVehicleNodes = ThePaths.m_dwNumVehicleNodes[area];
+		if (!pAreaNodes || numVehicleNodes == 0) {
+			continue;
+		}
 
-		unsigned int numVehNodes = ThePaths.m_dwNumVehicleNodes[area];
-		for (unsigned int n = 0; n < numVehNodes; ++n) {
-			CPathNode* pNode = &ThePaths.m_pPathNodes[area][n];
-			if (!pNode || pNode->WaterNode) continue;
+		areaNodeToGlobal[area].resize(numVehicleNodes, -1);
+		for (uint32_t i = 0; i < numVehicleNodes; ++i) {
+			CPathNode* pNode = &pAreaNodes[i];
+			if (pNode->WaterNode) {
+				continue;
+			}
 
-			RoadNode rNode;
-			rNode.id = globalNodeId++;
+			RoadNode rNode{};
+			rNode.id = static_cast<int32_t>(m_nodes.size());
 			rNode.pos = pNode->GetNodeCoors();
 			rNode.linkCount = 0;
 
-			if (ThePaths.m_pNodeLinks[area] && pNode->IndexAdjacentNodes >= 0) {
-				int adjCount = std::min<int>(pNode->NumberAdjNodes, 4);
-				for (int k = 0; k < adjCount; ++k) {
-					CNodeAddress linkAddr = ThePaths.m_pNodeLinks[area][pNode->IndexAdjacentNodes + k];
-					if (!linkAddr.IsEmpty()) {
-						rNode.links[rNode.linkCount].targetNodeId = linkAddr.Index;
-						rNode.links[rNode.linkCount].naviId = linkAddr.Region;
-						rNode.linkCount++;
-					}
-				}
-			}
+			areaNodeToGlobal[area][i] = rNode.id;
 			m_nodes.push_back(rNode);
 		}
 	}
 
-	// Car path links (lane count and width)
+	// Pass 2: Load CCarPathLink entries and map (area, localNaviIdx) -> m_navis index
 	for (int area = 0; area < NUM_PATH_MAP_AREAS; ++area) {
-		if (!ThePaths.m_pNaviNodes[area]) continue;
-		unsigned int numLinks = ThePaths.m_dwNumCarPathLinks[area];
-		for (unsigned int l = 0; l < numLinks; ++l) {
-			CCarPathLink* pLink = &ThePaths.m_pNaviNodes[area][l];
-			if (!pLink) continue;
+		CCarPathLink* pNaviLinks = ThePaths.m_pNaviNodes[area];
+		const uint32_t numNavis = ThePaths.m_dwNumCarPathLinks[area];
+		if (!pNaviLinks || numNavis == 0) {
+			continue;
+		}
 
-			RoadNavi rNavi;
+		areaNaviToGlobal[area].resize(numNavis, -1);
+		for (uint32_t j = 0; j < numNavis; ++j) {
+			const CCarPathLink* pLink = &pNaviLinks[j];
+			RoadNavi rNavi{};
 			rNavi.from = pLink->m_address.Index;
 			rNavi.to = -1;
 			rNavi.leftLanes = pLink->m_nNumLeftLanes;
 			rNavi.rightLanes = pLink->m_nNumRightLanes;
+			rNavi.trafficLightSameDir = pLink->m_bTrafficLightDirection != 0;
+			// CCarPathLink::m_nTrafficLightState holds the cycle direction (0=none, 1=NS, 2=WE)
+			rNavi.trafficLightDir = (pLink->m_nTrafficLightState == 1 || pLink->m_nTrafficLightState == 2)
+				? static_cast<uint8_t>(pLink->m_nTrafficLightState)
+				: TRAFFIC_LIGHT_DIR_ALL;
 			rNavi.dirX = static_cast<float>(pLink->m_nDirX) / 100.0f;
 			rNavi.dirY = static_cast<float>(pLink->m_nDirY) / 100.0f;
+
+			areaNaviToGlobal[area][j] = static_cast<int32_t>(m_navis.size());
 			m_navis.push_back(rNavi);
+		}
+	}
+
+	// Pass 3: Populate RoadNode::links[4] with global targetNodeId and translated naviId
+	for (int area = 0; area < NUM_PATH_MAP_AREAS; ++area) {
+		CPathNode* pAreaNodes = ThePaths.m_pPathNodes[area];
+		CNodeAddress* pNodeLinks = ThePaths.m_pNodeLinks[area];
+		CCarPathLinkAddress* pNaviLinks = ThePaths.m_pNaviLinks[area];
+		const uint32_t numVehicleNodes = ThePaths.m_dwNumVehicleNodes[area];
+		const uint32_t numAddresses = ThePaths.m_dwNumAddresses[area];
+
+		if (!pAreaNodes || !pNodeLinks || numVehicleNodes == 0) {
+			continue;
+		}
+
+		for (uint32_t i = 0; i < numVehicleNodes; ++i) {
+			const int32_t globalFrom = areaNodeToGlobal[area][i];
+			if (globalFrom < 0) {
+				continue;
+			}
+
+			const CPathNode* pNode = &pAreaNodes[i];
+			RoadNode& rNode = m_nodes[globalFrom];
+
+			for (uint32_t k = 0; k < pNode->NumberAdjNodes && rNode.linkCount < 4; ++k) {
+				const uint32_t adjIdx = static_cast<uint32_t>(pNode->IndexAdjacentNodes) + k;
+				if (adjIdx >= numAddresses) {
+					break;
+				}
+
+				const CNodeAddress& linkAddr = pNodeLinks[adjIdx];
+				if (linkAddr.Region >= NUM_PATH_MAP_AREAS ||
+				    linkAddr.Index >= areaNodeToGlobal[linkAddr.Region].size()) {
+					continue;
+				}
+
+				// Skip pedestrian nodes and water nodes, which are not mapped.
+				const int32_t globalTo = areaNodeToGlobal[linkAddr.Region][linkAddr.Index];
+				if (globalTo < 0) {
+					continue;
+				}
+
+				RoadLink link{};
+				link.targetNodeId = globalTo;
+				link.naviId = -1;
+
+				if (pNaviLinks) {
+					const CCarPathLinkAddress& naviAddr = pNaviLinks[adjIdx];
+					const int naviAreaValue = naviAddr.m_nAreaId;
+					const int naviIndexValue = naviAddr.m_nCarPathLinkId;
+					if ((naviAreaValue != -1 || naviIndexValue != -1) &&
+					    naviAreaValue >= -32 && naviAreaValue <= 31 &&
+					    naviIndexValue >= -512 && naviIndexValue <= 511) {
+						const uint16_t naviArea = naviAreaValue < 0
+							? static_cast<uint16_t>(naviAreaValue) & 0x3F
+							: static_cast<uint16_t>(naviAreaValue);
+						const uint16_t naviIndex = naviIndexValue < 0
+							? static_cast<uint16_t>(naviIndexValue) & 0x03FF
+							: static_cast<uint16_t>(naviIndexValue);
+						if (naviArea < NUM_PATH_MAP_AREAS &&
+						    naviIndex < areaNaviToGlobal[naviArea].size()) {
+							link.naviId = areaNaviToGlobal[naviArea][naviIndex];
+						}
+					}
+				}
+
+				rNode.links[rNode.linkCount++] = link;
+			}
 		}
 	}
 
@@ -1106,6 +1203,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 			res.steering.targetPos = centerPoint;
 			res.steering.tangent = fwd;
 			res.steering.targetHeading = res.roadHeading;
+			FillTrafficLightInfo(res, nullptr, headingDeg);
 			return res;
 		} else {
 			// On custom road
@@ -1198,6 +1296,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 				res.steering.targetHeading = res.lane.legalHeading;
 			}
 
+			FillTrafficLightInfo(res, nullptr, headingDeg);
 			return res;
 		}
 	}
@@ -1205,11 +1304,13 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 	// Native Road Analysis
 	if (m_nodes.empty()) {
 		res.status = ROAD_STATUS_INVALID_NODE;
+		FillTrafficLightInfo(res, nullptr, headingDeg);
 		return res;
 	}
 
 	if (nativeNodeId == -1 || nativeDist > 60.0f || static_cast<size_t>(nativeNodeId) >= m_nodes.size()) {
 		res.status = ROAD_STATUS_OFF_ROAD;
+		FillTrafficLightInfo(res, nullptr, headingDeg);
 		return res;
 	}
 
@@ -1248,9 +1349,9 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 			}
 		}
 	}
-
 	if (bestConnectedNode == -1) {
 		res.status = ROAD_STATUS_NO_CONNECTING_NODE;
+		FillTrafficLightInfo(res, nullptr, headingDeg);
 		return res;
 	}
 
@@ -1266,6 +1367,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 
 	if (segLen <= 0.001f) {
 		res.status = ROAD_STATUS_INVALID_NODE;
+		FillTrafficLightInfo(res, GetNavi(bestNaviId), headingDeg);
 		return res;
 	}
 
@@ -1351,6 +1453,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 		res.steering.targetPos = centerPoint;
 		res.steering.tangent = fwd;
 		res.steering.targetHeading = res.roadHeading;
+		FillTrafficLightInfo(res, GetNavi(bestNaviId), headingDeg);
 		return res;
 	}
 
@@ -1449,6 +1552,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 	// Intersection options at next node
 	res.turnOptions = GetIntersectionTurnOptions(nativeNodeId, bestConnectedNode);
 
+	FillTrafficLightInfo(res, GetNavi(bestNaviId), headingDeg);
 	return res;
 }
 

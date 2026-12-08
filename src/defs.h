@@ -123,6 +123,13 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_CLEAR_CUSTOM_ROADS        = 68, // no payload
 	EXTENDEDGAME_ACTION_QUERY_TRAFFIC_REQ         = 69, // float lookaheadDist
 	EXTENDEDGAME_ACTION_QUERY_TRAFFIC_RESP        = 70, // (Client -> Server) detailed traffic query telemetry
+
+	// Actions 71..75: Traffic Lights State Control & Query
+	EXTENDEDGAME_ACTION_SET_TRAFFIC_LIGHT         = 71, // (Server -> Client) uint8_t direction, uint8_t state
+	EXTENDEDGAME_ACTION_SET_TRAFFIC_MOVEMENT      = 72, // (Server -> Client) uint8_t direction, uint8_t allowed
+	EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS      = 73, // (Server -> Client) no payload
+	EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ     = 74, // (Server -> Client) uint16_t requestId, uint8_t direction
+	EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP    = 75, // (Client -> Server) uint16_t requestId, uint8_t dir, uint8_t state, uint8_t allowed, uint8_t overridden, uint8_t valid
 };
 
 // Road Side Status
@@ -144,6 +151,20 @@ constexpr uint8_t TRAFFIC_MANEUVER_STRAIGHT      = 0;
 constexpr uint8_t TRAFFIC_MANEUVER_RIGHT_TURN    = 1;
 constexpr uint8_t TRAFFIC_MANEUVER_LEFT_TURN     = 2;
 constexpr uint8_t TRAFFIC_MANEUVER_UTURN         = 3;
+
+// GTA:SA eTrafficLightsState values
+constexpr uint8_t TRAFFIC_LIGHT_GREEN   = 0;
+constexpr uint8_t TRAFFIC_LIGHT_YELLOW  = 1;
+constexpr uint8_t TRAFFIC_LIGHT_RED     = 2;
+constexpr uint8_t TRAFFIC_LIGHT_OFF     = 3;
+constexpr uint8_t TRAFFIC_LIGHT_UNKNOWN = 254; // Public API/network only: hooks unavailable or invalid direction
+constexpr uint8_t TRAFFIC_LIGHT_AUTO    = 255; // Clear override; restore native cycle
+
+// GTA:SA eTrafficLightsDirection values, plus the pedestrian extension
+constexpr uint8_t TRAFFIC_LIGHT_DIR_ALL         = 0; // Apply to NS + WE car cycles
+constexpr uint8_t TRAFFIC_LIGHT_DIR_NORTH_SOUTH = 1; // Cars1 cycle
+constexpr uint8_t TRAFFIC_LIGHT_DIR_WEST_EAST   = 2; // Cars2 cycle
+constexpr uint8_t TRAFFIC_LIGHT_DIR_PEDS        = 3; // Pedestrian walk signal
 
 // GPS Navigation Flags
 constexpr uint8_t GPS_FLAG_RADAR_LINE            = 1;
