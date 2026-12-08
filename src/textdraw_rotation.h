@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace TextDrawRotation{
+namespace TextDrawRotation {
 
 bool Initialize();
 void Process();

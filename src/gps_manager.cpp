@@ -1,18 +1,18 @@
 #include "gps_manager.h"
-#include "roads_manager.h"
 #include "packet_handler.h"
+#include "roads_manager.h"
 #include "utils.h"
 
+#include <CHud.h>
+#include <CMenuManager.h>
+#include <CMessages.h>
+#include <CNodeAddress.h>
 #include <CPathFind.h>
 #include <CPathNode.h>
-#include <CNodeAddress.h>
+#include <CPed.h>
 #include <CRadar.h>
 #include <CSprite2d.h>
-#include <CHud.h>
-#include <CMessages.h>
-#include <CPed.h>
 #include <CVehicle.h>
-#include <CMenuManager.h>
 #include <RenderWare.h>
 #include <common.h>
 
@@ -48,7 +48,8 @@ GPSManager& GPSManager::Instance()
 
 bool GPSManager::Initialize()
 {
-	if (m_bInitialized) return true;
+	if (m_bInitialized)
+		return true;
 
 	InstallRadarHooks();
 	ClientLog(LogLevel::Info, "GPSManager: Initialized with CPathFind engine and radar hooks.");
@@ -108,7 +109,8 @@ int32_t GPSManager::FindClosestGpsNode(const CVector& pos, float maxRadius, CVec
 	if (roadNode != -1) {
 		if (outNodePos) {
 			const RoadNode* rn = RoadsManager::Instance().GetNode(roadNode);
-			if (rn) *outNodePos = rn->pos;
+			if (rn)
+				*outNodePos = rn->pos;
 		}
 		return roadNode;
 	}
@@ -124,19 +126,23 @@ int32_t GPSManager::FindClosestGpsNode(const CVector& pos, float maxRadius, CVec
 	// Check 3x3 surrounding areas in ThePaths
 	for (int dx = -1; dx <= 1; ++dx) {
 		int ax = centerAreaX + dx;
-		if (ax < 0 || ax >= 8) continue;
+		if (ax < 0 || ax >= 8)
+			continue;
 
 		for (int dy = -1; dy <= 1; ++dy) {
 			int ay = centerAreaY + dy;
-			if (ay < 0 || ay >= 8) continue;
+			if (ay < 0 || ay >= 8)
+				continue;
 
 			int areaId = ax + ay * 8;
-			if (!ThePaths.m_pPathNodes[areaId]) continue;
+			if (!ThePaths.m_pPathNodes[areaId])
+				continue;
 
 			unsigned int numVehNodes = ThePaths.m_dwNumVehicleNodes[areaId];
 			for (unsigned int n = 0; n < numVehNodes; ++n) {
 				CPathNode* pNode = &ThePaths.m_pPathNodes[areaId][n];
-				if (!pNode || pNode->WaterNode) continue;
+				if (!pNode || pNode->WaterNode)
+					continue;
 
 				CVector nPos = pNode->GetNodeCoors();
 				float dX = nPos.x - pos.x;
@@ -180,21 +186,21 @@ bool GPSManager::CalculateRoute(const CVector& startPos, const CVector& targetPo
 
 	// Call native GTA:SA pathfinding engine (0x4515D0)
 	ThePaths.DoPathSearch(
-		0,                  // 0 = Car path
-		startPos,           // Origin position
-		CNodeAddress(),     // Origin address (empty to auto-find closest)
-		targetPos,          // Destination position
-		resultNodes,        // Result buffer
-		&nodesCount,        // Result nodes count
-		MAX_PATH_NODES,     // Buffer capacity
-		&routeDistance,     // Total route distance output
-		999999.0f,          // Max search distance
-		nullptr,            // Target address
-		999999.0f,          // Max limit
-		false,              // One side only
-		CNodeAddress(),     // Forbidden node
-		false,              // Include nodes without links
-		false               // Water path
+		0, // 0 = Car path
+		startPos, // Origin position
+		CNodeAddress(), // Origin address (empty to auto-find closest)
+		targetPos, // Destination position
+		resultNodes, // Result buffer
+		&nodesCount, // Result nodes count
+		MAX_PATH_NODES, // Buffer capacity
+		&routeDistance, // Total route distance output
+		999999.0f, // Max search distance
+		nullptr, // Target address
+		999999.0f, // Max limit
+		false, // One side only
+		CNodeAddress(), // Forbidden node
+		false, // Include nodes without links
+		false // Water path
 	);
 
 	if (nodesCount <= 0) {
@@ -218,15 +224,15 @@ bool GPSManager::CalculateRoute(const CVector& startPos, const CVector& targetPo
 	outRoute.waypoints.push_back(targetPos);
 	outRoute.active = true;
 
-	ClientLog(LogLevel::Info, std::format("GPSManager: Dynamic route calculated via ThePaths. {} waypoints, total distance: {:.1f}m",
-		outRoute.waypoints.size(), outRoute.totalDistance));
+	ClientLog(LogLevel::Info, std::format("GPSManager: Dynamic route calculated via ThePaths. {} waypoints, total distance: {:.1f}m", outRoute.waypoints.size(), outRoute.totalDistance));
 	return true;
 }
 
 bool GPSManager::SetDestination(const CVector& targetPos, uint8_t flags)
 {
 	CPed* pPlayer = FindPlayerPed();
-	if (!pPlayer) return false;
+	if (!pPlayer)
+		return false;
 
 	CVector startPos = pPlayer->GetPosition();
 	CVehicle* pVehicle = FindPlayerVehicle(-1, false);
@@ -255,8 +261,7 @@ bool GPSManager::SetDestination(const CVector& targetPos, uint8_t flags)
 		}
 	}
 
-	ClientLog(LogLevel::Info, std::format("GPSManager: Destination set to ({:.1f}, {:.1f}, {:.1f})",
-		targetPos.x, targetPos.y, targetPos.z));
+	ClientLog(LogLevel::Info, std::format("GPSManager: Destination set to ({:.1f}, {:.1f}, {:.1f})", targetPos.x, targetPos.y, targetPos.z));
 	return true;
 }
 
@@ -276,14 +281,17 @@ void GPSManager::CancelDestination()
 
 float GPSManager::GetRemainingDistance() const
 {
-	if (!m_activeRoute.active || m_activeRoute.waypoints.empty()) return 0.0f;
+	if (!m_activeRoute.active || m_activeRoute.waypoints.empty())
+		return 0.0f;
 
 	CPed* pPlayer = FindPlayerPed();
-	if (!pPlayer) return 0.0f;
+	if (!pPlayer)
+		return 0.0f;
 
 	CVector playerPos = pPlayer->GetPosition();
 	size_t currentIdx = m_activeRoute.currentWaypointIndex;
-	if (currentIdx >= m_activeRoute.waypoints.size()) return 0.0f;
+	if (currentIdx >= m_activeRoute.waypoints.size())
+		return 0.0f;
 
 	float dist = (playerPos - m_activeRoute.waypoints[currentIdx]).Magnitude();
 	for (size_t i = currentIdx; i + 1 < m_activeRoute.waypoints.size(); ++i) {
@@ -302,10 +310,12 @@ void GPSManager::Process()
 		InstallRadarHooks();
 	}
 
-	if (!m_activeRoute.active || m_activeRoute.waypoints.empty()) return;
+	if (!m_activeRoute.active || m_activeRoute.waypoints.empty())
+		return;
 
 	CPed* pPlayer = FindPlayerPed();
-	if (!pPlayer) return;
+	if (!pPlayer)
+		return;
 
 	CVector playerPos = pPlayer->GetPosition();
 	CVehicle* pVehicle = FindPlayerVehicle(-1, false);
@@ -350,14 +360,18 @@ void GPSManager::Process()
 
 void GPSManager::RenderRadarRoute(bool inMenu)
 {
-	if (!m_activeRoute.active || m_activeRoute.waypoints.empty()) return;
-	if (!(m_navFlags & GPS_NAV_FLAG_RADAR_LINE)) return;
+	if (!m_activeRoute.active || m_activeRoute.waypoints.empty())
+		return;
+	if (!(m_navFlags & GPS_NAV_FLAG_RADAR_LINE))
+		return;
 
 	CPed* pPlayer = FindPlayerPed(-1);
-	if (!pPlayer) return;
+	if (!pPlayer)
+		return;
 
 	bool bDrawingMenuMap = inMenu || FrontEndMenuManager.m_bDrawRadarOrMap;
-	if (!bDrawingMenuMap && pPlayer->m_nAreaCode != 0) return;
+	if (!bDrawingMenuMap && pPlayer->m_nAreaCode != 0)
+		return;
 
 	CVector playerPos = pPlayer->GetPosition();
 	CVehicle* pVehicle = FindPlayerVehicle(-1, false);
@@ -366,7 +380,8 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 	}
 
 	size_t startIdx = m_activeRoute.currentWaypointIndex;
-	if (startIdx >= m_activeRoute.waypoints.size()) return;
+	if (startIdx >= m_activeRoute.waypoints.size())
+		return;
 
 	// Build sequence of points starting directly from current player/vehicle 2D position
 	std::vector<CVector2D> points;
@@ -382,7 +397,8 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 		points.push_back(dest2D);
 	}
 
-	if (points.size() < 2) return;
+	if (points.size() < 2)
+		return;
 
 	// Configure RenderWare 2D render states
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void*)NULL);
@@ -416,7 +432,8 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 
 			CVector2D dir = scB - scA;
 			float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-			if (len < 0.5f) continue;
+			if (len < 0.5f)
+				continue;
 
 			CVector2D norm = { -dir.y / len, dir.x / len };
 			segments.push_back({ scA, scB, norm });
@@ -428,7 +445,8 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 
 			CVector2D d = rB - rA;
 			float A_sq = d.x * d.x + d.y * d.y;
-			if (A_sq < 0.000001f) continue;
+			if (A_sq < 0.000001f)
+				continue;
 
 			// Line-circle intersection against unit circle R = 1.0f
 			float B_coeff = 2.0f * (rA.x * d.x + rA.y * d.y);
@@ -439,15 +457,17 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 
 			float discr = B_coeff * B_coeff - 4.0f * A_sq * C_coeff;
 			if (discr < 0.0f) {
-				if (C_coeff > 0.0f) continue; // Completely outside circle
+				if (C_coeff > 0.0f)
+					continue; // Completely outside circle
 			} else {
 				float sqrtDiscr = std::sqrt(discr);
 				float tEntry = (-B_coeff - sqrtDiscr) / (2.0f * A_sq);
-				float tExit  = (-B_coeff + sqrtDiscr) / (2.0f * A_sq);
+				float tExit = (-B_coeff + sqrtDiscr) / (2.0f * A_sq);
 
 				t0 = (std::max)(0.0f, tEntry);
 				t1 = (std::min)(1.0f, tExit);
-				if (t0 >= t1) continue;
+				if (t0 >= t1)
+					continue;
 			}
 
 			CVector2D clipped_rA = rA + d * t0;
@@ -459,14 +479,16 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 
 			CVector2D dir = scB - scA;
 			float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-			if (len < 0.5f) continue;
+			if (len < 0.5f)
+				continue;
 
 			CVector2D norm = { -dir.y / len, dir.x / len };
 			segments.push_back({ scA, scB, norm });
 		}
 	}
 
-	if (segments.empty()) return;
+	if (segments.empty())
+		return;
 
 	// Pass 1: Dark outline for contrast across all radar textures
 	const float outlineHalfWidth = 6.0f * 0.5f;
@@ -478,8 +500,7 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 			seg.b.x - n.x, seg.b.y - n.y,
 			seg.b.x + n.x, seg.b.y + n.y,
 			seg.a.x + n.x, seg.a.y + n.y,
-			outlineColor
-		);
+			outlineColor);
 	}
 
 	// Pass 2: High-visibility GPS Coral-Red core line
@@ -492,8 +513,7 @@ void GPSManager::RenderRadarRoute(bool inMenu)
 			seg.b.x - n.x, seg.b.y - n.y,
 			seg.b.x + n.x, seg.b.y + n.y,
 			seg.a.x + n.x, seg.a.y + n.y,
-			coreColor
-		);
+			coreColor);
 	}
 
 	// Pass 3: Draw joint caps to connect segment corners seamlessly

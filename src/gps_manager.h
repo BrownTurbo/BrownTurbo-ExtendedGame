@@ -1,11 +1,11 @@
 #pragma once
 
-#include <cstdint>
-#include <vector>
-#include <string>
-#include <memory>
-#include <CVector.h>
 #include "defs.h"
+#include <CVector.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
 
 struct GPSRoute {
 	std::vector<CVector> waypoints;
@@ -16,10 +16,10 @@ struct GPSRoute {
 };
 
 enum GPSNavFlags : uint8_t {
-	GPS_NAV_FLAG_RADAR_LINE   = (1 << 0), // Render route line on radar
+	GPS_NAV_FLAG_RADAR_LINE = (1 << 0), // Render route line on radar
 	GPS_NAV_FLAG_WORLD_MARKER = (1 << 1), // Place 3D destination blip
 	GPS_NAV_FLAG_AUTO_REROUTE = (1 << 2), // Auto reroute when off-path
-	GPS_NAV_FLAG_ALL          = 0x07
+	GPS_NAV_FLAG_ALL = 0x07
 };
 
 class GPSManager {

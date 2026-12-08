@@ -1,8 +1,8 @@
 #pragma once
 
 #include <windows.h>
-#include <cstdint>
 #include "defs.h"
+#include <cstdint>
 
 #include <RakHook/rakhook.hpp>
 #include <RakNet/BitStream.h>

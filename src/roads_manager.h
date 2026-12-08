@@ -1,12 +1,12 @@
 #pragma once
 
-#include <cstdint>
-#include <vector>
-#include <unordered_map>
-#include <string>
-#include <memory>
-#include <CVector.h>
 #include "defs.h"
+#include <CVector.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 class CVehicle;
 class CEntity;
@@ -37,14 +37,14 @@ struct RoadNode {
 // Custom Road Piece geometry representing a mapped road object or segment
 struct CustomRoadSegment {
 	uint32_t id = 0;
-	uint32_t objectId = 0;       // SA-MP or GTA object ID (0 if virtual)
+	uint32_t objectId = 0; // SA-MP or GTA object ID (0 if virtual)
 	uint16_t modelId = 0;
 	CVector startPos = { 0.0f, 0.0f, 0.0f };
 	CVector endPos = { 0.0f, 0.0f, 0.0f };
 	CVector centerPos = { 0.0f, 0.0f, 0.0f };
 	CVector surfaceNormal = { 0.0f, 0.0f, 1.0f }; // Incline/pitch/roll normal
-	CVector forward = { 0.0f, 1.0f, 0.0f };       // Tangent direction
-	CVector right = { 1.0f, 0.0f, 0.0f };         // Normal direction (right side)
+	CVector forward = { 0.0f, 1.0f, 0.0f }; // Tangent direction
+	CVector right = { 1.0f, 0.0f, 0.0f }; // Normal direction (right side)
 	float length = 0.0f;
 	float width = 8.0f;
 	float laneWidth = 4.0f;
@@ -70,7 +70,7 @@ struct RoadRaycastResult {
 	bool hit = false;
 	CVector surfacePos = { 0.0f, 0.0f, 0.0f };
 	CVector surfaceNormal = { 0.0f, 0.0f, 1.0f };
-	float inclineDeg = 0.0f;    // Slope angle in degrees from horizontal (0 = flat)
+	float inclineDeg = 0.0f; // Slope angle in degrees from horizontal (0 = flat)
 	uint16_t hitModelId = 0;
 	uint32_t hitObjectId = 0;
 	bool isCustomRoadObject = false;
@@ -79,24 +79,24 @@ struct RoadRaycastResult {
 // Detailed lane information for a vehicle or position
 struct TrafficLaneInfo {
 	int8_t side = ROAD_SIDE_UNKNOWN; // -1: Left side, +1: Right side
-	uint8_t laneIndex = 0;           // 0 = innermost (near centerline), 1, 2 = outer
+	uint8_t laneIndex = 0; // 0 = innermost (near centerline), 1, 2 = outer
 	uint8_t totalLanesOnSide = 0;
 	float laneWidth = 3.75f;
 	float lateralOffsetFromCenter = 0.0f; // Signed offset from road centerline to lane center
 	float currentLateralDeviation = 0.0f; // Distance from vehicle to lane center
-	CVector laneCenterPos = { 0.0f, 0.0f, 0.0f };      // 3D position of lane center projected at current progress
+	CVector laneCenterPos = { 0.0f, 0.0f, 0.0f }; // 3D position of lane center projected at current progress
 	CVector laneForwardTangent = { 0.0f, 0.0f, 0.0f }; // Unit vector of traffic flow direction
-	float legalHeading = 0.0f;          // Compass heading (0..360) for legal traffic flow in this lane
-	bool isAlignedWithTraffic = true;   // True if vehicle heading matches lane traffic direction
+	float legalHeading = 0.0f; // Compass heading (0..360) for legal traffic flow in this lane
+	bool isAlignedWithTraffic = true; // True if vehicle heading matches lane traffic direction
 };
 
 // Lookahead waypoint for traffic steering / AI path following
 struct TrafficSteeringTarget {
-	CVector targetPos = { 0.0f, 0.0f, 0.0f };   // Lookahead 3D position along current lane
-	CVector tangent = { 0.0f, 0.0f, 0.0f };     // Tangent vector at lookahead target
-	float targetHeading = 0.0f;                 // Compass heading in degrees
+	CVector targetPos = { 0.0f, 0.0f, 0.0f }; // Lookahead 3D position along current lane
+	CVector tangent = { 0.0f, 0.0f, 0.0f }; // Tangent vector at lookahead target
+	float targetHeading = 0.0f; // Compass heading in degrees
 	float distanceToTarget = 0.0f;
-	float curvature = 0.0f;                     // Rate of curve (for braking/steering angle)
+	float curvature = 0.0f; // Rate of curve (for braking/steering angle)
 };
 
 // Branching turn options at intersections for traffic AI
@@ -104,7 +104,7 @@ struct TrafficTurnOption {
 	int32_t targetNodeId = -1;
 	int32_t naviId = -1;
 	uint8_t maneuver = TRAFFIC_MANEUVER_STRAIGHT; // Straight, Right Turn, Left Turn, U-Turn
-	float turnAngle = 0.0f;                       // Angle change in degrees (-180..+180)
+	float turnAngle = 0.0f; // Angle change in degrees (-180..+180)
 	uint8_t targetLaneCount = 0;
 };
 
@@ -122,7 +122,7 @@ struct TrafficQueryResult {
 	CVector segmentEnd = { 0.0f, 0.0f, 0.0f };
 	float segmentLength = 0.0f;
 	float longitudinalProgress = 0.0f; // [0.0..1.0] along segment
-	float roadHeading = 0.0f;          // Compass angle of road vector
+	float roadHeading = 0.0f; // Compass angle of road vector
 
 	// Subsystem results
 	TrafficLaneInfo lane;
@@ -131,9 +131,9 @@ struct TrafficQueryResult {
 	std::vector<TrafficTurnOption> turnOptions;
 
 	// Traffic-light state facing the current movement direction
-	uint8_t trafficLightDir = TRAFFIC_LIGHT_DIR_ALL;   // TRAFFIC_LIGHT_DIR_* (0 if unknown / no light)
-	uint8_t trafficLightState = TRAFFIC_LIGHT_OFF;     // TRAFFIC_LIGHT_* color (default OFF when unknown)
-	bool movementAllowed = false;                      // True when cars may proceed (Green)
+	uint8_t trafficLightDir = TRAFFIC_LIGHT_DIR_ALL; // TRAFFIC_LIGHT_DIR_* (0 if unknown / no light)
+	uint8_t trafficLightState = TRAFFIC_LIGHT_OFF; // TRAFFIC_LIGHT_* color (default OFF when unknown)
+	bool movementAllowed = false; // True when cars may proceed (Green)
 	bool hasTrafficLight = false;
 };
 
@@ -143,9 +143,9 @@ struct RoadSideResult {
 	int32_t closestNodeId = -1;
 	int32_t connectingNodeId = -1;
 	int32_t naviId = -1;
-	float roadAngle = 0.0f;        // GTA facing angle of road vector (0 = North)
-	float vehicleAngle = 0.0f;     // GTA facing angle of vehicle (0 = North)
-	float angleDiff = 0.0f;        // Difference between road angle and vehicle heading (-180..180)
+	float roadAngle = 0.0f; // GTA facing angle of road vector (0 = North)
+	float vehicleAngle = 0.0f; // GTA facing angle of vehicle (0 = North)
+	float angleDiff = 0.0f; // Difference between road angle and vehicle heading (-180..180)
 	float roadToPlayerDiff = 0.0f; // Difference between road vector and road-to-player vector
 	uint8_t leftLanes = 0;
 	uint8_t rightLanes = 0;

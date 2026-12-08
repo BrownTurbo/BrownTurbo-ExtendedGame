@@ -28,19 +28,23 @@ static uint32_t s_handshakeRetryCount = 0;
 static bool ReadPacketString(RakNet::BitStream& bs, std::string& outStr, size_t maxLen = 64)
 {
 	outStr.clear();
-	if (bs.GetNumberOfUnreadBits() < 8) return false;
+	if (bs.GetNumberOfUnreadBits() < 8)
+		return false;
 
 	uint8_t len = 0;
 	bs.Read(len);
-	if (len == 0) return true;
-	if (len > maxLen) return false;
+	if (len == 0)
+		return true;
+	if (len > maxLen)
+		return false;
 
 	if (BITS_TO_BYTES(bs.GetNumberOfUnreadBits()) < len) {
 		return false;
 	}
 
 	char buf[256];
-	if (len >= sizeof(buf)) return false;
+	if (len >= sizeof(buf))
+		return false;
 	bs.Read(buf, len);
 	buf[len] = '\0';
 	outStr.assign(buf, len);
@@ -123,9 +127,12 @@ bool OnReceivePacket(Packet* p)
 		std::string model;
 		uint8_t bRebuild = 1;
 
-		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT) return false;
-		if (!ReadPacketString(bs, texture)) return false;
-		if (!ReadPacketString(bs, model)) return false;
+		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT)
+			return false;
+		if (!ReadPacketString(bs, texture))
+			return false;
+		if (!ReadPacketString(bs, model))
+			return false;
 		if (bs.GetNumberOfUnreadBits() >= 8) {
 			bs.Read(bRebuild);
 		}
@@ -134,8 +141,7 @@ bool OnReceivePacket(Packet* p)
 		uint32_t texHash = isRemove ? 0 : CKeyGen::GetUppercaseKey(texture.c_str());
 		uint32_t mdlHash = (isRemove || model.empty() || model == "none" || model == "0") ? 0 : CKeyGen::GetUppercaseKey(model.c_str());
 
-		ClientLog(LogLevel::Debug, std::format("CJ_ACTION_SET_CLOTHES: playerId={}, slot={}, tex='{}', mdl='{}', rebuild={}, pPed={:p}",
-			playerId, slot, texture, model, bRebuild, static_cast<void*>(pPed)));
+		ClientLog(LogLevel::Debug, std::format("CJ_ACTION_SET_CLOTHES: playerId={}, slot={}, tex='{}', mdl='{}', rebuild={}, pPed={:p}", playerId, slot, texture, model, bRebuild, static_cast<void*>(pPed)));
 
 		CJManager::CacheClothes(playerId, slot, texHash, mdlHash);
 
@@ -149,7 +155,8 @@ bool OnReceivePacket(Packet* p)
 		uint8_t slot = 0;
 		uint8_t bRebuild = 1;
 
-		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT) return false;
+		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT)
+			return false;
 		if (bs.GetNumberOfUnreadBits() >= 8) {
 			bs.Read(bRebuild);
 		}
@@ -167,7 +174,8 @@ bool OnReceivePacket(Packet* p)
 		float muscle = 0.0f;
 		uint8_t bRebuild = 1;
 
-		if (!bs.Read(fat) || !bs.Read(muscle)) return false;
+		if (!bs.Read(fat) || !bs.Read(muscle))
+			return false;
 		if (bs.GetNumberOfUnreadBits() >= 8) {
 			bs.Read(bRebuild);
 		}
@@ -191,8 +199,7 @@ bool OnReceivePacket(Packet* p)
 			bs.Read(bRebuild);
 		}
 
-		ClientLog(LogLevel::Debug, std::format("CJ_ACTION_RESET_CLOTHES: playerId={}, toDefault={}, rebuild={}, pPed={:p}",
-			playerId, toDefault, bRebuild, static_cast<void*>(pPed)));
+		ClientLog(LogLevel::Debug, std::format("CJ_ACTION_RESET_CLOTHES: playerId={}, toDefault={}, rebuild={}, pPed={:p}", playerId, toDefault, bRebuild, static_cast<void*>(pPed)));
 
 		CJManager::CacheReset(playerId, toDefault != 0);
 
@@ -214,8 +221,10 @@ bool OnReceivePacket(Packet* p)
 		float muscle = 0.0f;
 		uint8_t itemCount = 0;
 
-		if (!bs.Read(fat) || !bs.Read(muscle) || !bs.Read(itemCount)) return false;
-		if (itemCount > CJ_SLOT_COUNT) return false;
+		if (!bs.Read(fat) || !bs.Read(muscle) || !bs.Read(itemCount))
+			return false;
+		if (itemCount > CJ_SLOT_COUNT)
+			return false;
 
 		// Reset cached state to empty first so no lingering items from prior outfit remain
 		CJManager::CacheReset(playerId, false);
@@ -226,9 +235,12 @@ bool OnReceivePacket(Packet* p)
 
 		for (uint8_t i = 0; i < itemCount; ++i) {
 			CJSkinItem item;
-			if (!bs.Read(item.slot) || item.slot >= CJ_SLOT_COUNT) return false;
-			if (!ReadPacketString(bs, item.textureName)) return false;
-			if (!ReadPacketString(bs, item.modelName)) return false;
+			if (!bs.Read(item.slot) || item.slot >= CJ_SLOT_COUNT)
+				return false;
+			if (!ReadPacketString(bs, item.textureName))
+				return false;
+			if (!ReadPacketString(bs, item.modelName))
+				return false;
 
 			bool isRemove = (item.textureName.empty() || item.textureName == "none" || item.textureName == "0");
 			item.textureHash = isRemove ? 0 : CKeyGen::GetUppercaseKey(item.textureName.c_str());
@@ -255,8 +267,10 @@ bool OnReceivePacket(Packet* p)
 		uint32_t modelHash = 0;
 		uint8_t bRebuild = 1;
 
-		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT) return false;
-		if (!bs.Read(textureHash) || !bs.Read(modelHash)) return false;
+		if (!bs.Read(slot) || slot >= CJ_SLOT_COUNT)
+			return false;
+		if (!bs.Read(textureHash) || !bs.Read(modelHash))
+			return false;
 		if (bs.GetNumberOfUnreadBits() >= 8) {
 			bs.Read(bRebuild);
 		}
@@ -274,8 +288,10 @@ bool OnReceivePacket(Packet* p)
 		std::string texture;
 		uint8_t bRebuild = 1;
 
-		if (!bs.Read(tattooSlot)) return false;
-		if (!ReadPacketString(bs, texture)) return false;
+		if (!bs.Read(tattooSlot))
+			return false;
+		if (!ReadPacketString(bs, texture))
+			return false;
 		if (bs.GetNumberOfUnreadBits() >= 8) {
 			bs.Read(bRebuild);
 		}
@@ -438,13 +454,7 @@ bool OnReceivePacket(Packet* p)
 		float level = 0.0f;
 		uint8_t waterParts = 0;
 		if (bs.Read(level) && bs.Read(waterParts)) {
-			if ((waterParts & ~0x07) != 0 ||
-				!GameExtensions::SetWaterLevel(
-					level,
-					(waterParts & 0x01) != 0,
-					(waterParts & 0x02) != 0,
-					(waterParts & 0x04) != 0
-				)) {
+			if ((waterParts & ~0x07) != 0 || !GameExtensions::SetWaterLevel(level, (waterParts & 0x01) != 0, (waterParts & 0x02) != 0, (waterParts & 0x04) != 0)) {
 				ClientLog(LogLevel::Warning, std::format("Rejected invalid water level: {:.3f}", level));
 			}
 		}
@@ -475,12 +485,10 @@ bool OnReceivePacket(Packet* p)
 		float pivotX = -1.0f;
 		float pivotY = -1.0f;
 		float spinSpeed = 0.0f;
-		if (bs.Read(textDrawId) && bs.Read(isPlayerTextDraw) &&
-			bs.Read(angle) && bs.Read(pivotX) && bs.Read(pivotY) && bs.Read(spinSpeed)) {
+		if (bs.Read(textDrawId) && bs.Read(isPlayerTextDraw) && bs.Read(angle) && bs.Read(pivotX) && bs.Read(pivotY) && bs.Read(spinSpeed)) {
 			uint16_t slot = isPlayerTextDraw ? static_cast<uint16_t>(2048 + textDrawId) : textDrawId;
 			TextDrawRotation::Set(slot, angle, pivotX, pivotY, spinSpeed);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_TEXTDRAW_ROTATION: id={}, isPlayer={}, angle={:.1f}, pivot=({:.1f}, {:.1f}), spin={:.1f}",
-				textDrawId, isPlayerTextDraw, angle, pivotX, pivotY, spinSpeed));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_TEXTDRAW_ROTATION: id={}, isPlayer={}, angle={:.1f}, pivot=({:.1f}, {:.1f}), spin={:.1f}", textDrawId, isPlayerTextDraw, angle, pivotX, pivotY, spinSpeed));
 		}
 		break;
 	}
@@ -491,8 +499,7 @@ bool OnReceivePacket(Packet* p)
 		if (bs.Read(textDrawId) && bs.Read(isPlayerTextDraw)) {
 			uint16_t slot = isPlayerTextDraw ? static_cast<uint16_t>(2048 + textDrawId) : textDrawId;
 			TextDrawRotation::Reset(slot);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_RESET_TEXTDRAW_ROTATION: id={}, isPlayer={}",
-				textDrawId, isPlayerTextDraw));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_RESET_TEXTDRAW_ROTATION: id={}, isPlayer={}", textDrawId, isPlayerTextDraw));
 		}
 		break;
 	}
@@ -505,11 +512,9 @@ bool OnReceivePacket(Packet* p)
 		float maxY = 0.0f;
 		float level = 0.0f;
 		float bottomZ = -100.0f;
-		if (bs.Read(zoneId) && bs.Read(minX) && bs.Read(minY) &&
-			bs.Read(maxX) && bs.Read(maxY) && bs.Read(level) && bs.Read(bottomZ)) {
+		if (bs.Read(zoneId) && bs.Read(minX) && bs.Read(minY) && bs.Read(maxX) && bs.Read(maxY) && bs.Read(level) && bs.Read(bottomZ)) {
 			WaterZones::Create(zoneId, minX, minY, maxX, maxY, level, bottomZ);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_CREATE_WATER_ZONE: id={}, bounds=[{:.1f}, {:.1f} to {:.1f}, {:.1f}], level={:.2f}, bottom={:.2f}",
-				zoneId, minX, minY, maxX, maxY, level, bottomZ));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_CREATE_WATER_ZONE: id={}, bounds=[{:.1f}, {:.1f} to {:.1f}, {:.1f}], level={:.2f}, bottom={:.2f}", zoneId, minX, minY, maxX, maxY, level, bottomZ));
 		}
 		break;
 	}
@@ -519,8 +524,7 @@ bool OnReceivePacket(Packet* p)
 		float level = 0.0f;
 		if (bs.Read(zoneId) && bs.Read(level)) {
 			WaterZones::SetLevel(zoneId, level);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_WATER_ZONE_LEVEL: id={}, level={:.2f}",
-				zoneId, level));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_WATER_ZONE_LEVEL: id={}, level={:.2f}", zoneId, level));
 		}
 		break;
 	}
@@ -533,11 +537,9 @@ bool OnReceivePacket(Packet* p)
 		float maxY = 0.0f;
 		float level = 0.0f;
 		float bottomZ = -100.0f;
-		if (bs.Read(zoneId) && bs.Read(minX) && bs.Read(minY) &&
-			bs.Read(maxX) && bs.Read(maxY) && bs.Read(level) && bs.Read(bottomZ)) {
+		if (bs.Read(zoneId) && bs.Read(minX) && bs.Read(minY) && bs.Read(maxX) && bs.Read(maxY) && bs.Read(level) && bs.Read(bottomZ)) {
 			WaterZones::SetCoords(zoneId, minX, minY, maxX, maxY, level, bottomZ);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_WATER_ZONE_COORDS: id={}, bounds=[{:.1f}, {:.1f} to {:.1f}, {:.1f}], level={:.2f}",
-				zoneId, minX, minY, maxX, maxY, level));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_WATER_ZONE_COORDS: id={}, bounds=[{:.1f}, {:.1f} to {:.1f}, {:.1f}], level={:.2f}", zoneId, minX, minY, maxX, maxY, level));
 		}
 		break;
 	}
@@ -554,12 +556,10 @@ bool OnReceivePacket(Packet* p)
 	case EXTENDEDGAME_ACTION_SET_JETPACK_OFFSET: {
 		float posX = 0.0f, posY = 0.0f, posZ = 0.0f;
 		float rotAngle = 90.0f, rotAxisX = 0.0f, rotAxisY = 1.0f, rotAxisZ = 0.0f;
-		if (bs.Read(posX) && bs.Read(posY) && bs.Read(posZ) &&
-			bs.Read(rotAngle) && bs.Read(rotAxisX) && bs.Read(rotAxisY) && bs.Read(rotAxisZ)) {
+		if (bs.Read(posX) && bs.Read(posY) && bs.Read(posZ) && bs.Read(rotAngle) && bs.Read(rotAxisX) && bs.Read(rotAxisY) && bs.Read(rotAxisZ)) {
 			GameExtensions::SetJetpackOffset(posX, posY, posZ);
 			GameExtensions::SetJetpackRotation(rotAngle, rotAxisX, rotAxisY, rotAxisZ);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_JETPACK_OFFSET: pos=({:.3f}, {:.3f}, {:.3f}), rot=({:.1f} deg, axis: {:.1f}, {:.1f}, {:.1f})",
-				posX, posY, posZ, rotAngle, rotAxisX, rotAxisY, rotAxisZ));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_JETPACK_OFFSET: pos=({:.3f}, {:.3f}, {:.3f}), rot=({:.1f} deg, axis: {:.1f}, {:.1f}, {:.1f})", posX, posY, posZ, rotAngle, rotAxisX, rotAxisY, rotAxisZ));
 		}
 		break;
 	}
@@ -730,16 +730,13 @@ bool OnReceivePacket(Packet* p)
 		float rx = 0.0f, ry = 0.0f, rz = 0.0f;
 		uint8_t leftLanes = 1, rightLanes = 1;
 		float width = 8.0f;
-		if (bs.Read(objectId) && bs.Read(modelId) &&
-			bs.Read(x) && bs.Read(y) && bs.Read(z) &&
-			bs.Read(rx) && bs.Read(ry) && bs.Read(rz)) {
+		if (bs.Read(objectId) && bs.Read(modelId) && bs.Read(x) && bs.Read(y) && bs.Read(z) && bs.Read(rx) && bs.Read(ry) && bs.Read(rz)) {
 			bs.Read(leftLanes);
 			bs.Read(rightLanes);
 			bs.Read(width);
 			RoadsManager::Instance().RegisterCustomRoadObject(
 				objectId, modelId, CVector(x, y, z), CVector(rx, ry, rz), leftLanes, rightLanes, width);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_OBJECT: objId={}, modelId={}, pos=({:.1f}, {:.1f}, {:.1f})",
-				objectId, modelId, x, y, z));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_OBJECT: objId={}, modelId={}, pos=({:.1f}, {:.1f}, {:.1f})", objectId, modelId, x, y, z));
 		}
 		break;
 	}
@@ -749,15 +746,13 @@ bool OnReceivePacket(Packet* p)
 		float ex = 0.0f, ey = 0.0f, ez = 0.0f;
 		uint8_t leftLanes = 1, rightLanes = 1;
 		float laneWidth = 4.0f;
-		if (bs.Read(sx) && bs.Read(sy) && bs.Read(sz) &&
-			bs.Read(ex) && bs.Read(ey) && bs.Read(ez)) {
+		if (bs.Read(sx) && bs.Read(sy) && bs.Read(sz) && bs.Read(ex) && bs.Read(ey) && bs.Read(ez)) {
 			bs.Read(leftLanes);
 			bs.Read(rightLanes);
 			bs.Read(laneWidth);
 			RoadsManager::Instance().RegisterCustomRoadSegment(
 				CVector(sx, sy, sz), CVector(ex, ey, ez), leftLanes, rightLanes, laneWidth);
-			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_SEGMENT: start=({:.1f}, {:.1f}, {:.1f}), end=({:.1f}, {:.1f}, {:.1f})",
-				sx, sy, sz, ex, ey, ez));
+			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_SEGMENT: start=({:.1f}, {:.1f}, {:.1f}), end=({:.1f}, {:.1f}, {:.1f})", sx, sy, sz, ex, ey, ez));
 		}
 		break;
 	}
@@ -845,7 +840,8 @@ bool OnReceivePacket(Packet* p)
 
 bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 {
-	if (!bHooked) return true;
+	if (!bHooked)
+		return true;
 
 	if (id == RPC_InitGame) {
 		ClientLog(LogLevel::Info, "Received RPC_InitGame (139), session initializing; sending handshake pong...");
@@ -893,7 +889,8 @@ bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 
 bool OnSendRpc(int& id, RakNet::BitStream* bs, PacketPriority& priority, PacketReliability& reliability, char& ord_channel, bool& sh_timestamp)
 {
-	if (!bHooked) return true;
+	if (!bHooked)
+		return true;
 
 	if (id == RPC_RequestClass || id == RPC_RequestSpawn) {
 		if (!bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
@@ -906,7 +903,8 @@ bool OnSendRpc(int& id, RakNet::BitStream* bs, PacketPriority& priority, PacketR
 
 void RequestPlayerSync(uint16_t targetPlayerId)
 {
-	if (!bHooked || !rakhook::initialized) return;
+	if (!bHooked || !rakhook::initialized)
+		return;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -921,7 +919,8 @@ void RequestPlayerSync(uint16_t targetPlayerId)
 
 void SendHandshakePong(uint32_t challenge)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig) return;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig)
+		return;
 
 	if (!rakhook::orig->IsConnected()) {
 		ClientLog(LogLevel::Info, "SendHandshakePong skipped: rakclient is not connected to server yet");
@@ -948,8 +947,10 @@ void SendHandshakePong(uint32_t challenge)
 
 bool SendPauseMenuEvent(uint8_t eventType, uint8_t fromPage, uint8_t toPage)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig) return false;
-	if (!rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig)
+		return false;
+	if (!rakhook::orig->IsConnected())
+		return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -964,14 +965,14 @@ bool SendPauseMenuEvent(uint8_t eventType, uint8_t fromPage, uint8_t toPage)
 	bs.Write(toPage);
 
 	bool bSuccess = rakhook::send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
-	ClientLog(LogLevel::Debug, std::format("SendPauseMenuEvent: type={}, from={}, to={}, success={}",
-		eventType, fromPage, toPage, bSuccess));
+	ClientLog(LogLevel::Debug, std::format("SendPauseMenuEvent: type={}, from={}, to={}, success={}", eventType, fromPage, toPage, bSuccess));
 	return bSuccess;
 }
 
 bool SendRoadStatusEvent(uint8_t status, int32_t closestNodeId, float distanceToRoad, float roadAngle, float vehicleAngle)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected())
+		return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -988,14 +989,14 @@ bool SendRoadStatusEvent(uint8_t status, int32_t closestNodeId, float distanceTo
 	bs.Write(vehicleAngle);
 
 	bool bSuccess = rakhook::send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
-	ClientLog(LogLevel::Debug, std::format("SendRoadStatusEvent: status={}, closestNode={}, dist={:.1f}, roadAng={:.1f}, vehAng={:.1f}, success={}",
-		status, closestNodeId, distanceToRoad, roadAngle, vehicleAngle, bSuccess));
+	ClientLog(LogLevel::Debug, std::format("SendRoadStatusEvent: status={}, closestNode={}, dist={:.1f}, roadAng={:.1f}, vehAng={:.1f}, success={}", status, closestNodeId, distanceToRoad, roadAngle, vehicleAngle, bSuccess));
 	return bSuccess;
 }
 
 bool SendGPSEvent(uint8_t eventType, float remainingDistance)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected())
+		return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -1009,8 +1010,7 @@ bool SendGPSEvent(uint8_t eventType, float remainingDistance)
 	bs.Write(remainingDistance);
 
 	bool bSuccess = rakhook::send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
-	ClientLog(LogLevel::Debug, std::format("SendGPSEvent: type={}, remainingDist={:.1f}, success={}",
-		eventType, remainingDistance, bSuccess));
+	ClientLog(LogLevel::Debug, std::format("SendGPSEvent: type={}, remainingDist={:.1f}, success={}", eventType, remainingDistance, bSuccess));
 	return bSuccess;
 }
 
@@ -1022,7 +1022,8 @@ bool SendTrafficQueryResponse(uint8_t status, int8_t side, uint8_t laneIndex, ui
 	uint8_t movementAllowed,
 	uint8_t hasTrafficLight)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected())
+		return false;
 
 	RakNet::BitStream bs;
 	uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -1055,7 +1056,8 @@ bool SendTrafficQueryResponse(uint8_t status, int8_t side, uint8_t laneIndex, ui
 bool SendTrafficLightStateResponse(uint16_t requestId, uint8_t direction, uint8_t state,
 	uint8_t movementAllowed, uint8_t isOverridden, uint8_t valid)
 {
-	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected()) return false;
+	if (!bHooked || !rakhook::initialized || !rakhook::orig || !rakhook::orig->IsConnected())
+		return false;
 
 	RakNet::BitStream bs;
 	const uint8_t packetId = EXTENDEDGAME_PACKET_ID;
@@ -1077,7 +1079,8 @@ bool SendTrafficLightStateResponse(uint16_t requestId, uint8_t direction, uint8_
 
 void Process()
 {
-	if (!bHooked || !rakhook::initialized) return;
+	if (!bHooked || !rakhook::initialized)
+		return;
 
 	if (!bHandshakeConfirmed && rakhook::orig && rakhook::orig->IsConnected()) {
 		uint32_t now = GetTickCount();
@@ -1094,7 +1097,8 @@ void Process()
 
 bool Initialize()
 {
-	if (bHooked) return true;
+	if (bHooked)
+		return true;
 
 	rakhook::on_receive_packet += OnReceivePacket;
 	rakhook::on_receive_rpc += OnReceiveRpc;

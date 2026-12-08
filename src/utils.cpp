@@ -214,8 +214,7 @@ bool IsGameInitialized()
 		default:
 			return false;
 		}
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		return false;
 	}
 }
@@ -237,7 +236,8 @@ uint16_t GetLocalPlayerId()
 		} else {
 			return p ? p->m_localInfo.m_nId : CJ_LOCAL_PLAYER_ID;
 		}
-	}, pool);
+	},
+		pool);
 }
 
 CPed* GetGamePed(uint16_t playerId)
@@ -272,7 +272,8 @@ CPed* GetGamePed(uint16_t playerId)
 			}
 			return nullptr;
 		}
-	}, pool);
+	},
+		pool);
 }
 
 bool IsLocalPlayerPed(CPed* pPed)
@@ -304,7 +305,8 @@ bool IsLocalPlayerPed(CPed* pPed)
 			}
 		}
 		return false;
-	}, pool);
+	},
+		pool);
 }
 
 uint16_t GetPedPlayerId(CPed* pGamePed)
@@ -320,13 +322,15 @@ uint16_t GetPedPlayerId(CPed* pGamePed)
 		if constexpr (std::is_same_v<T, std::nullptr_t>) {
 			return 0xFFFF;
 		} else {
-			if (!p) return 0xFFFF;
+			if (!p)
+				return 0xFFFF;
 			sampapi::ID id = p->Find(pGamePed);
 			if (id < 1004 && p->IsConnected(id))
 				return static_cast<uint16_t>(id);
 			return 0xFFFF;
 		}
-	}, pool);
+	},
+		pool);
 }
 
 void BackupAccessories(CPed* pGamePed, AccessoryBackup& backup)
@@ -480,8 +484,7 @@ void BackupAccessories(CPed* pGamePed, AccessoryBackup& backup)
 		default:
 			break;
 		}
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		backup.hasAccessories = false;
 		backup.sampPedPtr = nullptr;
 	}
@@ -538,8 +541,8 @@ void RestoreAccessories(AccessoryBackup& backup)
 		default:
 			break;
 		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 	}
-	__except (EXCEPTION_EXECUTE_HANDLER) { }
 	backup.hasAccessories = false;
 	backup.sampPedPtr = nullptr;
 }

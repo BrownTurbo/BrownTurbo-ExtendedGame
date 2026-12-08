@@ -1,21 +1,21 @@
 #include "roads_manager.h"
 #include "game_extensions.h"
-#include "packet_handler.h"
 #include "main.h"
+#include "packet_handler.h"
 #include "utils.h"
 
+#include <CAutoPilot.h>
+#include <CCarPathLink.h>
+#include <CColPoint.h>
 #include <CHud.h>
 #include <CMessages.h>
-#include <CPed.h>
-#include <CVehicle.h>
-#include <CWorld.h>
-#include <CColPoint.h>
-#include <CPools.h>
 #include <CObject.h>
 #include <CPathFind.h>
 #include <CPathNode.h>
-#include <CCarPathLink.h>
-#include <CAutoPilot.h>
+#include <CPed.h>
+#include <CPools.h>
+#include <CVehicle.h>
+#include <CWorld.h>
 #include <common.h>
 
 #include <algorithm>
@@ -31,22 +31,25 @@ static constexpr float BT_DEG_TO_RAD = BT_PI / 180.0f;
 
 static float NormalizeAngle(float angle)
 {
-	while (angle < 0.0f) angle += 360.0f;
-	while (angle >= 360.0f) angle -= 360.0f;
+	while (angle < 0.0f)
+		angle += 360.0f;
+	while (angle >= 360.0f)
+		angle -= 360.0f;
 	return angle;
 }
 
 static float NormalizeAngleDiff(float diff)
 {
-	while (diff < -180.0f) diff += 360.0f;
-	while (diff > 180.0f) diff -= 360.0f;
+	while (diff < -180.0f)
+		diff += 360.0f;
+	while (diff > 180.0f)
+		diff -= 360.0f;
 	return diff;
 }
 
 static void FillTrafficLightInfo(TrafficQueryResult& result, const RoadNavi* navi, float headingDeg)
 {
-	if (navi && (navi->trafficLightDir == TRAFFIC_LIGHT_DIR_NORTH_SOUTH ||
-	             navi->trafficLightDir == TRAFFIC_LIGHT_DIR_WEST_EAST)) {
+	if (navi && (navi->trafficLightDir == TRAFFIC_LIGHT_DIR_NORTH_SOUTH || navi->trafficLightDir == TRAFFIC_LIGHT_DIR_WEST_EAST)) {
 		result.hasTrafficLight = true;
 		result.trafficLightDir = navi->trafficLightDir;
 	} else {
@@ -55,7 +58,7 @@ static void FillTrafficLightInfo(TrafficQueryResult& result, const RoadNavi* nav
 	}
 
 	result.trafficLightState = GameExtensions::GetTrafficLightState(result.trafficLightDir);
-	result.movementAllowed   = (result.trafficLightState == TRAFFIC_LIGHT_GREEN);
+	result.movementAllowed = (result.trafficLightState == TRAFFIC_LIGHT_GREEN);
 }
 
 #pragma pack(push, 1)
@@ -120,7 +123,8 @@ RoadsManager& RoadsManager::Instance()
 
 bool RoadsManager::Initialize(const std::string& customDir)
 {
-	if (m_bLoaded) return true;
+	if (m_bLoaded)
+		return true;
 
 	InitDefaultModelProfiles();
 
@@ -150,26 +154,30 @@ bool RoadsManager::Initialize(const std::string& customDir)
 static bool ParseNodeFilename(std::string_view filename, int& outAreaId)
 {
 	// Matches: "nodes0.dat", "NODES15.DAT", "Nodes63.Dat", etc. (case-insensitive)
-	if (filename.size() < 10) return false;
+	if (filename.size() < 10)
+		return false;
 
 	size_t len = filename.size();
 	char prefix[6] = { 0 };
 	for (int i = 0; i < 5; ++i) {
 		prefix[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(filename[i])));
 	}
-	if (std::memcmp(prefix, "nodes", 5) != 0) return false;
+	if (std::memcmp(prefix, "nodes", 5) != 0)
+		return false;
 
 	char suffix[5] = { 0 };
 	for (int i = 0; i < 4; ++i) {
 		suffix[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(filename[len - 4 + i])));
 	}
-	if (std::memcmp(suffix, ".dat", 4) != 0) return false;
+	if (std::memcmp(suffix, ".dat", 4) != 0)
+		return false;
 
 	int area = 0;
 	bool hasDigit = false;
 	for (size_t i = 5; i < len - 4; ++i) {
 		char c = filename[i];
-		if (c < '0' || c > '9') return false;
+		if (c < '0' || c > '9')
+			return false;
 		area = area * 10 + (c - '0');
 		hasDigit = true;
 	}
@@ -246,7 +254,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 		std::error_code ecDir;
 		for (const auto& entry : fs::directory_iterator(dirPath, fs::directory_options::skip_permission_denied, ecDir)) {
 			std::error_code ecFile;
-			if (!entry.is_regular_file(ecFile)) continue;
+			if (!entry.is_regular_file(ecFile))
+				continue;
 
 			std::string fname = entry.path().filename().string();
 			int areaId = -1;
@@ -267,8 +276,7 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 		if (areasFoundInDir > 0) {
 			areaBuffers = std::move(tempBuffers);
 			foundAny = true;
-			ClientLog(LogLevel::Info, std::format("RoadsManager: Loaded {} NODES*.DAT files from relative path '{}'",
-				areasFoundInDir, dirPath.string()));
+			ClientLog(LogLevel::Info, std::format("RoadsManager: Loaded {} NODES*.DAT files from relative path '{}'", areasFoundInDir, dirPath.string()));
 			break;
 		}
 	}
@@ -295,7 +303,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 
 		for (const auto& imgPath : candidateImgs) {
 			std::ifstream imgFile(imgPath, std::ios::binary);
-			if (!imgFile.is_open()) continue;
+			if (!imgFile.is_open())
+				continue;
 
 			ImgHeader hdr;
 			imgFile.read(reinterpret_cast<char*>(&hdr), sizeof(ImgHeader));
@@ -305,7 +314,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 
 			std::vector<ImgDirEntry> entries(hdr.entryCount);
 			imgFile.read(reinterpret_cast<char*>(entries.data()), hdr.entryCount * sizeof(ImgDirEntry));
-			if (!imgFile) continue;
+			if (!imgFile)
+				continue;
 
 			struct NodeEntryLoc {
 				uint32_t offsetBytes = 0;
@@ -355,7 +365,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 
 	// Pass 1: Parse Vehicle Nodes & Navi Nodes
 	for (int area = 0; area < 64; ++area) {
-		if (areaBuffers[area].size() < sizeof(RawNodeHeader)) continue;
+		if (areaBuffers[area].size() < sizeof(RawNodeHeader))
+			continue;
 
 		const auto* pHeader = reinterpret_cast<const RawNodeHeader*>(areaBuffers[area].data());
 		uint32_t numNodes = pHeader->numNodes;
@@ -373,7 +384,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 		for (uint32_t i = 0; i < numVeh; ++i) {
 			const auto& rawNode = pRawNodes[i];
 			// Water nodes: bit 4 of flags (0x10)
-			if ((rawNode.flags & (1 << 4)) != 0) continue;
+			if ((rawNode.flags & (1 << 4)) != 0)
+				continue;
 
 			RoadNode rNode;
 			rNode.id = static_cast<uint32_t>(m_nodes.size());
@@ -412,7 +424,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 
 	// Pass 2: Resolve Links & Navi Connections
 	for (int area = 0; area < 64; ++area) {
-		if (areaBuffers[area].size() < sizeof(RawNodeHeader)) continue;
+		if (areaBuffers[area].size() < sizeof(RawNodeHeader))
+			continue;
 
 		const auto* pHeader = reinterpret_cast<const RawNodeHeader*>(areaBuffers[area].data());
 		uint32_t numNodes = pHeader->numNodes;
@@ -432,7 +445,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 		const auto* pRawNaviLinks = reinterpret_cast<const uint16_t*>(areaBuffers[area].data() + sec5Offset);
 
 		for (uint32_t i = 0; i < numVeh; ++i) {
-			if (i >= areaNodeToGlobal[area].size()) continue;
+			if (i >= areaNodeToGlobal[area].size())
+				continue;
 			int32_t globalNodeId = areaNodeToGlobal[area][i];
 			if (globalNodeId < 0 || globalNodeId >= static_cast<int32_t>(m_nodes.size()))
 				continue;
@@ -445,7 +459,8 @@ bool RoadsManager::LoadFromNodesDat(const std::string& customDir)
 			RoadNode& rNode = m_nodes[globalNodeId];
 			for (int k = 0; k < adjCount; ++k) {
 				uint32_t linkIdx = static_cast<uint32_t>(linkBase + k);
-				if (linkIdx >= numLinks) continue;
+				if (linkIdx >= numLinks)
+					continue;
 
 				const auto& rawLink = pRawLinks[linkIdx];
 				uint16_t tArea = rawLink.targetAreaId;
@@ -517,7 +532,7 @@ bool RoadsManager::LoadFromEnginePaths()
 				continue;
 			}
 
-			RoadNode rNode{};
+			RoadNode rNode {};
 			rNode.id = static_cast<int32_t>(m_nodes.size());
 			rNode.pos = pNode->GetNodeCoors();
 			rNode.linkCount = 0;
@@ -538,7 +553,7 @@ bool RoadsManager::LoadFromEnginePaths()
 		areaNaviToGlobal[area].resize(numNavis, -1);
 		for (uint32_t j = 0; j < numNavis; ++j) {
 			const CCarPathLink* pLink = &pNaviLinks[j];
-			RoadNavi rNavi{};
+			RoadNavi rNavi {};
 			rNavi.from = pLink->m_address.Index;
 			rNavi.to = -1;
 			rNavi.leftLanes = pLink->m_nNumLeftLanes;
@@ -584,8 +599,7 @@ bool RoadsManager::LoadFromEnginePaths()
 				}
 
 				const CNodeAddress& linkAddr = pNodeLinks[adjIdx];
-				if (linkAddr.Region >= NUM_PATH_MAP_AREAS ||
-				    linkAddr.Index >= areaNodeToGlobal[linkAddr.Region].size()) {
+				if (linkAddr.Region >= NUM_PATH_MAP_AREAS || linkAddr.Index >= areaNodeToGlobal[linkAddr.Region].size()) {
 					continue;
 				}
 
@@ -595,7 +609,7 @@ bool RoadsManager::LoadFromEnginePaths()
 					continue;
 				}
 
-				RoadLink link{};
+				RoadLink link {};
 				link.targetNodeId = globalTo;
 				link.naviId = -1;
 
@@ -603,17 +617,14 @@ bool RoadsManager::LoadFromEnginePaths()
 					const CCarPathLinkAddress& naviAddr = pNaviLinks[adjIdx];
 					const int naviAreaValue = naviAddr.m_nAreaId;
 					const int naviIndexValue = naviAddr.m_nCarPathLinkId;
-					if ((naviAreaValue != -1 || naviIndexValue != -1) &&
-					    naviAreaValue >= -32 && naviAreaValue <= 31 &&
-					    naviIndexValue >= -512 && naviIndexValue <= 511) {
+					if ((naviAreaValue != -1 || naviIndexValue != -1) && naviAreaValue >= -32 && naviAreaValue <= 31 && naviIndexValue >= -512 && naviIndexValue <= 511) {
 						const uint16_t naviArea = naviAreaValue < 0
 							? static_cast<uint16_t>(naviAreaValue) & 0x3F
 							: static_cast<uint16_t>(naviAreaValue);
 						const uint16_t naviIndex = naviIndexValue < 0
 							? static_cast<uint16_t>(naviIndexValue) & 0x03FF
 							: static_cast<uint16_t>(naviIndexValue);
-						if (naviArea < NUM_PATH_MAP_AREAS &&
-						    naviIndex < areaNaviToGlobal[naviArea].size()) {
+						if (naviArea < NUM_PATH_MAP_AREAS && naviIndex < areaNaviToGlobal[naviArea].size()) {
 							link.naviId = areaNaviToGlobal[naviArea][naviIndex];
 						}
 					}
@@ -695,7 +706,8 @@ void RoadsManager::BuildSpatialGrid()
 
 void RoadsManager::AddCustomSegmentToGrid(uint32_t segIdx)
 {
-	if (segIdx >= m_customSegments.size()) return;
+	if (segIdx >= m_customSegments.size())
+		return;
 	const auto& seg = m_customSegments[segIdx];
 
 	// Insert into all grid cells that the segment bounding box intersects
@@ -728,7 +740,8 @@ bool RoadsManager::RegisterCustomRoadObject(uint32_t objectId, uint16_t modelId,
 	auto it = m_modelProfiles.find(modelId);
 	if (it != m_modelProfiles.end()) {
 		segLength = it->second.length;
-		if (width <= 0.5f) segWidth = it->second.width;
+		if (width <= 0.5f)
+			segWidth = it->second.width;
 		if (leftLanes == 1 && rightLanes == 1 && (it->second.leftLanes != 1 || it->second.rightLanes != 1)) {
 			lCount = it->second.leftLanes;
 			rCount = it->second.rightLanes;
@@ -746,7 +759,8 @@ bool RoadsManager::RegisterCustomRoadObject(uint32_t objectId, uint16_t modelId,
 	forward.y = std::cos(yaw) * std::cos(pitch);
 	forward.z = std::sin(pitch);
 	float fLen = std::sqrt(forward.x * forward.x + forward.y * forward.y + forward.z * forward.z);
-	if (fLen > 0.0001f) forward = forward / fLen;
+	if (fLen > 0.0001f)
+		forward = forward / fLen;
 
 	// Right vector (local X)
 	CVector right;
@@ -754,7 +768,8 @@ bool RoadsManager::RegisterCustomRoadObject(uint32_t objectId, uint16_t modelId,
 	right.y = std::sin(yaw) * std::cos(roll) - std::cos(yaw) * std::sin(pitch) * std::sin(roll);
 	right.z = -std::cos(pitch) * std::sin(roll);
 	float rLen = std::sqrt(right.x * right.x + right.y * right.y + right.z * right.z);
-	if (rLen > 0.0001f) right = right / rLen;
+	if (rLen > 0.0001f)
+		right = right / rLen;
 
 	// Up / Surface Normal vector (local Z)
 	CVector up;
@@ -762,7 +777,8 @@ bool RoadsManager::RegisterCustomRoadObject(uint32_t objectId, uint16_t modelId,
 	up.y = -std::cos(yaw) * std::sin(pitch) * std::cos(roll) - std::sin(yaw) * std::sin(roll);
 	up.z = std::cos(pitch) * std::cos(roll);
 	float uLen = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
-	if (uLen > 0.0001f) up = up / uLen;
+	if (uLen > 0.0001f)
+		up = up / uLen;
 
 	CustomRoadSegment seg;
 	seg.id = static_cast<uint32_t>(m_customSegments.size());
@@ -812,12 +828,14 @@ bool RoadsManager::RegisterCustomRoadSegment(const CVector& startPos, const CVec
 {
 	CVector diff = endPos - startPos;
 	float len = diff.Magnitude();
-	if (len < 0.1f) return false;
+	if (len < 0.1f)
+		return false;
 
 	CVector fwd = diff / len;
 	CVector rt = { fwd.y, -fwd.x, 0.0f };
 	float rtLen = std::sqrt(rt.x * rt.x + rt.y * rt.y);
-	if (rtLen > 0.0001f) rt = rt / rtLen;
+	if (rtLen > 0.0001f)
+		rt = rt / rtLen;
 
 	uint8_t lCount = std::max<uint8_t>(1, leftLanes);
 	uint8_t rCount = std::max<uint8_t>(1, rightLanes);
@@ -888,24 +906,26 @@ int32_t RoadsManager::FindClosestCustomRoad(const CVector& pos, float maxRadius,
 
 	for (int dx = -1; dx <= 1; ++dx) {
 		int scx = cx + dx;
-		if (scx < 0 || scx >= GRID_DIM) continue;
+		if (scx < 0 || scx >= GRID_DIM)
+			continue;
 
 		for (int dy = -1; dy <= 1; ++dy) {
 			int scy = cy + dy;
-			if (scy < 0 || scy >= GRID_DIM) continue;
+			if (scy < 0 || scy >= GRID_DIM)
+				continue;
 
 			for (uint32_t segIdx : m_customGrid[scx][scy]) {
-				if (segIdx >= m_customSegments.size()) continue;
+				if (segIdx >= m_customSegments.size())
+					continue;
 				const auto& seg = m_customSegments[segIdx];
 
 				// Distance from point to segment line
 				CVector segVec = seg.endPos - seg.startPos;
 				float segLen = seg.length;
-				if (segLen < 0.001f) continue;
+				if (segLen < 0.001f)
+					continue;
 
-				float t = ((pos.x - seg.startPos.x) * seg.forward.x +
-				           (pos.y - seg.startPos.y) * seg.forward.y +
-				           (pos.z - seg.startPos.z) * seg.forward.z) / segLen;
+				float t = ((pos.x - seg.startPos.x) * seg.forward.x + (pos.y - seg.startPos.y) * seg.forward.y + (pos.z - seg.startPos.z) * seg.forward.z) / segLen;
 				t = std::clamp(t, 0.0f, 1.0f);
 				CVector proj = seg.startPos + (seg.forward * (t * segLen));
 				float dist = (pos - proj).Magnitude();
@@ -918,21 +938,25 @@ int32_t RoadsManager::FindClosestCustomRoad(const CVector& pos, float maxRadius,
 		}
 	}
 
-	if (outDist) *outDist = bestDist;
+	if (outDist)
+		*outDist = bestDist;
 	return bestId;
 }
 
 void RoadsManager::AutoScanWorldRoadObjects()
 {
 	// Inspect CPools::ms_pObjectPool
-	if (!CPools::ms_pObjectPool) return;
+	if (!CPools::ms_pObjectPool)
+		return;
 
 	int poolSize = CPools::ms_pObjectPool->m_nSize;
 	for (int i = 0; i < poolSize; ++i) {
-		if (CPools::ms_pObjectPool->IsFreeSlotAtIndex(i)) continue;
+		if (CPools::ms_pObjectPool->IsFreeSlotAtIndex(i))
+			continue;
 
 		CObject* pObj = CPools::ms_pObjectPool->GetAt(i);
-		if (!pObj) continue;
+		if (!pObj)
+			continue;
 
 		uint16_t modelId = pObj->m_nModelIndex;
 		auto it = m_modelProfiles.find(modelId);
@@ -966,12 +990,12 @@ bool RoadsManager::RaycastRoadSurface(const CVector& testPos, RoadRaycastResult&
 		distance,
 		colPoint,
 		hitEntity,
-		true,  // buildings
+		true, // buildings
 		false, // vehicles
 		false, // peds
-		true,  // objects
+		true, // objects
 		false, // dummies
-		true,  // doSeeThroughCheck
+		true, // doSeeThroughCheck
 		nullptr // outCollPoly
 	);
 
@@ -1004,15 +1028,18 @@ int32_t RoadsManager::FindClosestNode(const CVector& pos, float maxRadius, float
 
 	for (int dx = -1; dx <= 1; ++dx) {
 		int scx = cx + dx;
-		if (scx < 0 || scx >= GRID_DIM) continue;
+		if (scx < 0 || scx >= GRID_DIM)
+			continue;
 
 		for (int dy = -1; dy <= 1; ++dy) {
 			int scy = cy + dy;
-			if (scy < 0 || scy >= GRID_DIM) continue;
+			if (scy < 0 || scy >= GRID_DIM)
+				continue;
 
 			const auto& cellNodes = m_grid[scx][scy];
 			for (uint32_t nodeId : cellNodes) {
-				if (nodeId >= m_nodes.size()) continue;
+				if (nodeId >= m_nodes.size())
+					continue;
 
 				const auto& n = m_nodes[nodeId];
 				float dxPos = n.pos.x - pos.x;
@@ -1054,7 +1081,8 @@ std::vector<TrafficTurnOption> RoadsManager::GetIntersectionTurnOptions(int32_t 
 {
 	std::vector<TrafficTurnOption> options;
 	const RoadNode* pAt = GetNode(atNodeId);
-	if (!pAt) return options;
+	if (!pAt)
+		return options;
 
 	float inHeading = 0.0f;
 	const RoadNode* pFrom = GetNode(fromNodeId);
@@ -1065,10 +1093,12 @@ std::vector<TrafficTurnOption> RoadsManager::GetIntersectionTurnOptions(int32_t 
 
 	for (int i = 0; i < 4; ++i) {
 		int32_t targetId = pAt->links[i].targetNodeId;
-		if (targetId == -1 || targetId == fromNodeId) continue;
+		if (targetId == -1 || targetId == fromNodeId)
+			continue;
 
 		const RoadNode* pTarget = GetNode(targetId);
-		if (!pTarget) continue;
+		if (!pTarget)
+			continue;
 
 		float outHeading = std::atan2(pTarget->pos.y - pAt->pos.y, pTarget->pos.x - pAt->pos.x) * BT_RAD_TO_DEG - 90.0f;
 		outHeading = NormalizeAngle(outHeading);
@@ -1106,11 +1136,13 @@ bool RoadsManager::GetLaneWaypoint(int32_t fromNodeId, int32_t toNodeId, int8_t 
 {
 	const RoadNode* pFrom = GetNode(fromNodeId);
 	const RoadNode* pTo = GetNode(toNodeId);
-	if (!pFrom || !pTo) return false;
+	if (!pFrom || !pTo)
+		return false;
 
 	CVector diff = pTo->pos - pFrom->pos;
 	float len = std::sqrt(diff.x * diff.x + diff.y * diff.y);
-	if (len < 0.001f) return false;
+	if (len < 0.001f)
+		return false;
 
 	CVector fwd = { diff.x / len, diff.y / len, diff.z / len };
 	CVector rt = { fwd.y, -fwd.x, 0.0f };
@@ -1154,9 +1186,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 		CVector fwd = seg.forward;
 		CVector rt = seg.right;
 
-		float t = ((pos.x - seg.startPos.x) * fwd.x +
-		           (pos.y - seg.startPos.y) * fwd.y +
-		           (pos.z - seg.startPos.z) * fwd.z) / segLen;
+		float t = ((pos.x - seg.startPos.x) * fwd.x + (pos.y - seg.startPos.y) * fwd.y + (pos.z - seg.startPos.z) * fwd.z) / segLen;
 		float clampedT = std::clamp(t, 0.0f, 1.0f);
 
 		CVector centerPoint = seg.startPos + (fwd * (clampedT * segLen));
@@ -1168,13 +1198,10 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 		uint8_t oneWayLanes = (seg.leftLanes == 0) ? std::max<uint8_t>(1, seg.rightLanes) : (seg.rightLanes == 0 ? std::max<uint8_t>(1, seg.leftLanes) : (seg.leftLanes + seg.rightLanes));
 
 		float maxRight = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 2.5f) : ((seg.rightLanes > 0) ? (seg.rightLanes * laneW + 2.5f) : 2.0f);
-		float maxLeft  = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 2.5f) : ((seg.leftLanes > 0)  ? (seg.leftLanes * laneW + 2.5f)  : 2.0f);
+		float maxLeft = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 2.5f) : ((seg.leftLanes > 0) ? (seg.leftLanes * laneW + 2.5f) : 2.0f);
 		float dz = std::abs(pos.z - centerPoint.z);
 
-		bool isOffRoadCustom = (dz > 3.2f ||
-		                        (lateralOffset >= 0.0f && lateralOffset > maxRight) ||
-		                        (lateralOffset < 0.0f && (-lateralOffset) > maxLeft) ||
-		                        t < -0.25f || t > 1.25f);
+		bool isOffRoadCustom = (dz > 3.2f || (lateralOffset >= 0.0f && lateralOffset > maxRight) || (lateralOffset < 0.0f && (-lateralOffset) > maxLeft) || t < -0.25f || t > 1.25f);
 
 		// If outside custom road bounds and not raycast-confirmed, fall through to native roads if available
 		if (isOffRoadCustom && !res.raycast.isCustomRoadObject && nativeNodeId != -1) {
@@ -1330,9 +1357,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 			float lenSq = segDiff.x * segDiff.x + segDiff.y * segDiff.y + segDiff.z * segDiff.z;
 			float d2 = 0.0f;
 			if (lenSq > 0.01f) {
-				float segT = ((pos.x - firstNode.pos.x) * segDiff.x +
-				              (pos.y - firstNode.pos.y) * segDiff.y +
-				              (pos.z - firstNode.pos.z) * segDiff.z) / lenSq;
+				float segT = ((pos.x - firstNode.pos.x) * segDiff.x + (pos.y - firstNode.pos.y) * segDiff.y + (pos.z - firstNode.pos.z) * segDiff.z) / lenSq;
 				float clampedT = std::clamp(segT, 0.0f, 1.0f);
 				CVector proj = firstNode.pos + (segDiff * clampedT);
 				CVector dVec = pos - proj;
@@ -1374,9 +1399,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 	CVector fwd = { diff.x / segLen, diff.y / segLen, diff.z / segLen };
 	CVector rt = { fwd.y, -fwd.x, 0.0f };
 
-	float t = ((pos.x - firstNode.pos.x) * fwd.x +
-	           (pos.y - firstNode.pos.y) * fwd.y +
-	           (pos.z - firstNode.pos.z) * fwd.z) / segLen;
+	float t = ((pos.x - firstNode.pos.x) * fwd.x + (pos.y - firstNode.pos.y) * fwd.y + (pos.z - firstNode.pos.z) * fwd.z) / segLen;
 	res.longitudinalProgress = std::clamp(t, 0.0f, 1.0f);
 
 	CVector centerPoint = firstNode.pos + (fwd * (res.longitudinalProgress * segLen));
@@ -1417,7 +1440,7 @@ TrafficQueryResult RoadsManager::QueryTraffic(const CVector& pos, float headingD
 
 	float laneW = 3.75f;
 	float maxRight = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 3.0f) : ((fwdLanes > 0) ? (static_cast<float>(fwdLanes) * laneW + 3.0f) : 2.5f);
-	float maxLeft  = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 3.0f) : ((bwdLanes > 0) ? (static_cast<float>(bwdLanes) * laneW + 3.0f) : 2.5f);
+	float maxLeft = isOneWay ? ((static_cast<float>(oneWayLanes) * 0.5f) * laneW + 3.0f) : ((bwdLanes > 0) ? (static_cast<float>(bwdLanes) * laneW + 3.0f) : 2.5f);
 
 	// Check if sheltered by a low ceiling/roof (e.g. indoor/underground garage)
 	bool hasRoof = false;
@@ -1605,10 +1628,7 @@ RoadSideResult RoadsManager::CheckVehicle(CVehicle* pVehicle) const
 	// Dynamically integrate vehicle autopilot tracking from GTA SA engine only if on a valid road
 	if (res.status != ROAD_STATUS_OFF_ROAD && res.status != ROAD_STATUS_INVALID_NODE) {
 		const auto& ap = pVehicle->m_autoPilot;
-		if (ap.m_nCurrentPathNodeInfo.m_nAreaId >= 0 &&
-		    ap.m_nCurrentPathNodeInfo.m_nAreaId < NUM_PATH_MAP_AREAS &&
-		    ThePaths.m_pNaviNodes[ap.m_nCurrentPathNodeInfo.m_nAreaId])
-		{
+		if (ap.m_nCurrentPathNodeInfo.m_nAreaId >= 0 && ap.m_nCurrentPathNodeInfo.m_nAreaId < NUM_PATH_MAP_AREAS && ThePaths.m_pNaviNodes[ap.m_nCurrentPathNodeInfo.m_nAreaId]) {
 			CCarPathLink* pLink = &ThePaths.m_pNaviNodes[ap.m_nCurrentPathNodeInfo.m_nAreaId][ap.m_nCurrentPathNodeInfo.m_nCarPathLinkId];
 			if (pLink) {
 				if (pLink->m_nNumLeftLanes > 0 || pLink->m_nNumRightLanes > 0) {
@@ -1627,7 +1647,8 @@ RoadSideResult RoadsManager::CheckVehicle(CVehicle* pVehicle) const
 
 void RoadsManager::Process()
 {
-	if (!m_bEnabled) return;
+	if (!m_bEnabled)
+		return;
 
 	uint32_t currentTick = GetTickCount();
 
@@ -1638,7 +1659,8 @@ void RoadsManager::Process()
 	}
 
 	CPed* pLocalPlayer = FindPlayerPed();
-	if (!pLocalPlayer) return;
+	if (!pLocalPlayer)
+		return;
 
 	if (!pLocalPlayer->bInVehicle) {
 		m_lastStatus = ROAD_STATUS_INVALID_NODE;
@@ -1646,7 +1668,8 @@ void RoadsManager::Process()
 	}
 
 	CVehicle* pVehicle = FindPlayerVehicle(-1, false);
-	if (!pVehicle) return;
+	if (!pVehicle)
+		return;
 
 	RoadSideResult res = CheckVehicle(pVehicle);
 

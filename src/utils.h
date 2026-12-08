@@ -11,8 +11,8 @@
 #include <RakHook/samp.hpp>
 
 #include <windows.h>
-#include <cstdint>
 #include <cstdarg>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -88,23 +88,24 @@ void RestoreAccessories(AccessoryBackup& backup);
 
 // Backwards compatibility namespace
 namespace SAMPUtils {
-	inline void Log(const std::string& msg) { ClientLog(LogLevel::Info, msg); }
-	inline void Logf(const char* fmt, ...) {
-		char buf[1024];
-		va_list args;
-		va_start(args, fmt);
-		vsnprintf(buf, sizeof(buf), fmt, args);
-		va_end(args);
-		ClientLog(LogLevel::Info, std::string(buf));
-	}
-	inline bool IsSampLoaded() { return ::IsSampLoaded(); }
-	inline bool IsGameInitialized() { return ::IsGameInitialized(); }
-	inline int GetSampVersion() { return ::GetSampVersion(); }
-	inline uint16_t GetLocalPlayerId() { return ::GetLocalPlayerId(); }
-	inline CPed* GetGamePed(uint16_t playerId) { return ::GetGamePed(playerId); }
-	inline bool IsLocalPlayerPed(CPed* pPed) { return ::IsLocalPlayerPed(pPed); }
-	using AccessoryBackup = ::AccessoryBackup;
-	inline void BackupAccessories(CPed* pGamePed, AccessoryBackup& backup) { ::BackupAccessories(pGamePed, backup); }
-	inline void RestoreAccessories(AccessoryBackup& backup) { ::RestoreAccessories(backup); }
-	inline void LogToChat(const char* szMessage, uint32_t color = 0x33CCFFAA) { ::SendMsg(static_cast<int>(color), szMessage); }
+inline void Log(const std::string& msg) { ClientLog(LogLevel::Info, msg); }
+inline void Logf(const char* fmt, ...)
+{
+	char buf[1024];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, args);
+	va_end(args);
+	ClientLog(LogLevel::Info, std::string(buf));
+}
+inline bool IsSampLoaded() { return ::IsSampLoaded(); }
+inline bool IsGameInitialized() { return ::IsGameInitialized(); }
+inline int GetSampVersion() { return ::GetSampVersion(); }
+inline uint16_t GetLocalPlayerId() { return ::GetLocalPlayerId(); }
+inline CPed* GetGamePed(uint16_t playerId) { return ::GetGamePed(playerId); }
+inline bool IsLocalPlayerPed(CPed* pPed) { return ::IsLocalPlayerPed(pPed); }
+using AccessoryBackup = ::AccessoryBackup;
+inline void BackupAccessories(CPed* pGamePed, AccessoryBackup& backup) { ::BackupAccessories(pGamePed, backup); }
+inline void RestoreAccessories(AccessoryBackup& backup) { ::RestoreAccessories(backup); }
+inline void LogToChat(const char* szMessage, uint32_t color = 0x33CCFFAA) { ::SendMsg(static_cast<int>(color), szMessage); }
 }

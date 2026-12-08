@@ -50,11 +50,13 @@ static auto fnFindItem = reinterpret_cast<CdDirFindItem_t>(0x5324D0);
 
 static bool DoesClothesFileExist(unsigned int baseKey, const char* ext)
 {
-	if (baseKey == 0) return false;
+	if (baseKey == 0)
+		return false;
 	EnsureClothesSystemInitialized();
 	unsigned int fullKey = fnAppendStringToKey(baseKey, ext);
 	void* pCdDir = reinterpret_cast<void*>(0xBC12C0);
-	if (!pCdDir) return false;
+	if (!pCdDir)
+		return false;
 	unsigned int outOffset = 0, outSize = 0;
 	return fnFindItem(pCdDir, fullKey, &outOffset, &outSize);
 }
@@ -76,7 +78,8 @@ static RequestTexture_t orig_RequestTexture = nullptr;
 
 static int __cdecl Hooked_RequestTexture(unsigned int crc)
 {
-	if (crc == 0) return -1;
+	if (crc == 0)
+		return -1;
 	if (!DoesClothesFileExist(crc, ".TXD")) {
 		ClientLog(LogLevel::Warning, std::format("RequestTexture: Texture 0x{:X} not found in player.img, skipping to prevent freeze", crc));
 		return -1;
@@ -89,8 +92,7 @@ static bool SafeLoadCdDirectory()
 	__try {
 		CClothesBuilder::LoadCdDirectory();
 		return true;
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		return false;
 	}
 }
@@ -100,15 +102,15 @@ static bool SafeClothesInit()
 	__try {
 		CClothes::Init();
 		return true;
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		return false;
 	}
 }
 
 static void* SafeExtractAnimAssocs(void* pRwClump)
 {
-	if (!pRwClump) return nullptr;
+	if (!pRwClump)
+		return nullptr;
 	using ExtractAssocs_t = void*(__cdecl*)(void*);
 	auto fnExtractAssocs = reinterpret_cast<ExtractAssocs_t>(0x4D6BE0);
 	__try {
@@ -120,7 +122,8 @@ static void* SafeExtractAnimAssocs(void* pRwClump)
 
 static void SafeGiveAnimAssocs(void* pRwClump, void* pAnimAssocs)
 {
-	if (!pRwClump || !pAnimAssocs) return;
+	if (!pRwClump || !pAnimAssocs)
+		return;
 	using GiveAssocs_t = void(__cdecl*)(void*, void*);
 	auto fnGiveAssocs = reinterpret_cast<GiveAssocs_t>(0x4D6C30);
 	__try {
@@ -131,7 +134,8 @@ static void SafeGiveAnimAssocs(void* pRwClump, void* pAnimAssocs)
 
 static void SafeAbortIKTask(CPed* pPed)
 {
-	if (!pPed || !pPed->m_pIntelligence) return;
+	if (!pPed || !pPed->m_pIntelligence)
+		return;
 	__try {
 		CTask* pTask = pPed->m_pIntelligence->m_TaskMgr.GetTaskSecondary(3); // TASK_SECONDARY_IK = 3
 		if (pTask) {
@@ -212,8 +216,7 @@ static bool SafeConstructAndSetModel(CPedClothesDesc* pClothesDesc, CPed* pPed)
 	__try {
 		ConstructAndSetModelInternal(pClothesDesc, pPed);
 		return true;
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		LogSehException();
 		return false;
 	}
@@ -224,7 +227,7 @@ struct tStreamingFile {
 	char m_szName[40];
 	bool m_bIsStreamed;
 	char m_pad[3];
-	int  m_streamHandle;
+	int m_streamHandle;
 };
 #pragma pack(pop)
 static_assert(sizeof(tStreamingFile) == 48, "tStreamingFile size must be 48");
@@ -232,7 +235,8 @@ static_assert(sizeof(tStreamingFile) == 48, "tStreamingFile size must be 48");
 void EnsureClothesSystemInitialized()
 {
 	static bool s_bClothesInit = false;
-	if (s_bClothesInit) return;
+	if (s_bClothesInit)
+		return;
 	s_bClothesInit = true;
 
 	ClientLog(LogLevel::Info, "EnsureClothesSystemInitialized: scanning CStreaming::ms_files [0x8E48D8]...");
@@ -242,22 +246,16 @@ void EnsureClothesSystemInitialized()
 	int replaceableSlot = -1;
 
 	for (int i = 0; i < 8; ++i) {
-		ClientLog(LogLevel::Debug, std::format("  ms_files[{}]: name='{}', streamed={}, handle=0x{:X}",
-			i, files[i].m_szName, (int)files[i].m_bIsStreamed, files[i].m_streamHandle));
+		ClientLog(LogLevel::Debug, std::format("  ms_files[{}]: name='{}', streamed={}, handle=0x{:X}", i, files[i].m_szName, (int)files[i].m_bIsStreamed, files[i].m_streamHandle));
 
-		if (_stricmp(files[i].m_szName, "MODELS\\PLAYER.IMG") == 0 ||
-			_stricmp(files[i].m_szName, "models/player.img") == 0 ||
-			_stricmp(files[i].m_szName, "player.img") == 0) {
+		if (_stricmp(files[i].m_szName, "MODELS\\PLAYER.IMG") == 0 || _stricmp(files[i].m_szName, "models/player.img") == 0 || _stricmp(files[i].m_szName, "player.img") == 0) {
 			playerImgSlot = i;
 		}
 		if (files[i].m_szName[0] == '\0' && freeSlot == -1) {
 			freeSlot = i;
 		}
 		// Singleplayer cutscenes / car recordings / mission scripts are not used in SA-MP
-		if (replaceableSlot == -1 &&
-			(strstr(files[i].m_szName, "cutscene") || strstr(files[i].m_szName, "CUTSCENE") ||
-			 strstr(files[i].m_szName, "carrec")   || strstr(files[i].m_szName, "CARREC") ||
-			 strstr(files[i].m_szName, "script")   || strstr(files[i].m_szName, "SCRIPT"))) {
+		if (replaceableSlot == -1 && (strstr(files[i].m_szName, "cutscene") || strstr(files[i].m_szName, "CUTSCENE") || strstr(files[i].m_szName, "carrec") || strstr(files[i].m_szName, "CARREC") || strstr(files[i].m_szName, "script") || strstr(files[i].m_szName, "SCRIPT"))) {
 			replaceableSlot = i;
 		}
 	}
@@ -271,8 +269,7 @@ void EnsureClothesSystemInitialized()
 			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: assigning free slot {} to MODELS\\PLAYER.IMG", playerImgSlot));
 		} else if (replaceableSlot != -1) {
 			playerImgSlot = replaceableSlot;
-			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: replacing unused SP archive at slot {} ('{}') with MODELS\\PLAYER.IMG",
-				playerImgSlot, files[playerImgSlot].m_szName));
+			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: replacing unused SP archive at slot {} ('{}') with MODELS\\PLAYER.IMG", playerImgSlot, files[playerImgSlot].m_szName));
 		} else {
 			playerImgSlot = 7;
 			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: fallback to slot {} for MODELS\\PLAYER.IMG", playerImgSlot));
@@ -282,17 +279,14 @@ void EnsureClothesSystemInitialized()
 		files[playerImgSlot].m_szName[sizeof(files[playerImgSlot].m_szName) - 1] = '\0';
 		files[playerImgSlot].m_bIsStreamed = false;
 		files[playerImgSlot].m_streamHandle = fnCdStreamOpen("MODELS\\PLAYER.IMG", false);
-		ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: opened MODELS\\PLAYER.IMG at slot {} (handle=0x{:X})",
-			playerImgSlot, files[playerImgSlot].m_streamHandle));
+		ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: opened MODELS\\PLAYER.IMG at slot {} (handle=0x{:X})", playerImgSlot, files[playerImgSlot].m_streamHandle));
 	} else {
 		if (files[playerImgSlot].m_streamHandle == 0) {
 			files[playerImgSlot].m_bIsStreamed = false;
 			files[playerImgSlot].m_streamHandle = fnCdStreamOpen("MODELS\\PLAYER.IMG", false);
-			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: refreshed handle for slot {} (handle=0x{:X})",
-				playerImgSlot, files[playerImgSlot].m_streamHandle));
+			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: refreshed handle for slot {} (handle=0x{:X})", playerImgSlot, files[playerImgSlot].m_streamHandle));
 		} else {
-			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: MODELS\\PLAYER.IMG already open at slot {} (handle=0x{:X})",
-				playerImgSlot, files[playerImgSlot].m_streamHandle));
+			ClientLog(LogLevel::Info, std::format("EnsureClothesSystemInitialized: MODELS\\PLAYER.IMG already open at slot {} (handle=0x{:X})", playerImgSlot, files[playerImgSlot].m_streamHandle));
 		}
 	}
 
@@ -431,7 +425,8 @@ static void __fastcall Hook_CPed_SetModelIndex(CPed* thisPed, void* edx, unsigne
 
 bool Initialize()
 {
-	if (bInitialized) return true;
+	if (bInitialized)
+		return true;
 
 	MH_Initialize();
 
@@ -462,7 +457,8 @@ bool Initialize()
 
 void Shutdown()
 {
-	if (!bInitialized) return;
+	if (!bInitialized)
+		return;
 
 	MH_DisableHook(reinterpret_cast<void*>(0x5E4880));
 	MH_RemoveHook(reinterpret_cast<void*>(0x5E4880));
@@ -490,31 +486,32 @@ void Shutdown()
 static inline eClothesModelPart GetModelPartForTextureSlot(uint8_t slot)
 {
 	static constexpr eClothesModelPart s_mapping[CJ_SLOT_COUNT] = {
-		CLOTHES_MODEL_TORSO,        // 0: CLOTHES_TEXTURE_TORSO
-		CLOTHES_MODEL_HEAD,         // 1: CLOTHES_TEXTURE_HEAD
-		CLOTHES_MODEL_LEGS,         // 2: CLOTHES_TEXTURE_LEGS
-		CLOTHES_MODEL_SHOES,        // 3: CLOTHES_TEXTURE_SHOES
-		CLOTHES_MODEL_UNAVAILABLE,  // 4: Tattoo lower left arm (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 5: Tattoo upper left arm (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 6: Tattoo lower right arm (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 7: Tattoo upper right arm (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 8: Tattoo back (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 9: Tattoo left chest (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 10: Tattoo right chest (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 11: Tattoo stomach (none)
-		CLOTHES_MODEL_UNAVAILABLE,  // 12: Tattoo lower back (none)
-		CLOTHES_MODEL_NECKLACE,     // 13: CLOTHES_TEXTURE_NECKLACE
-		CLOTHES_MODEL_BRACELET,     // 14: CLOTHES_TEXTURE_BRACELET (watch)
-		CLOTHES_MODEL_GLASSES,      // 15: CLOTHES_TEXTURE_GLASSES
-		CLOTHES_MODEL_HATS,         // 16: CLOTHES_TEXTURE_HATS
-		CLOTHES_MODEL_SPECIAL       // 17: CLOTHES_TEXTURE_SPECIAL (suits, uniforms, etc.)
+		CLOTHES_MODEL_TORSO, // 0: CLOTHES_TEXTURE_TORSO
+		CLOTHES_MODEL_HEAD, // 1: CLOTHES_TEXTURE_HEAD
+		CLOTHES_MODEL_LEGS, // 2: CLOTHES_TEXTURE_LEGS
+		CLOTHES_MODEL_SHOES, // 3: CLOTHES_TEXTURE_SHOES
+		CLOTHES_MODEL_UNAVAILABLE, // 4: Tattoo lower left arm (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 5: Tattoo upper left arm (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 6: Tattoo lower right arm (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 7: Tattoo upper right arm (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 8: Tattoo back (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 9: Tattoo left chest (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 10: Tattoo right chest (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 11: Tattoo stomach (none)
+		CLOTHES_MODEL_UNAVAILABLE, // 12: Tattoo lower back (none)
+		CLOTHES_MODEL_NECKLACE, // 13: CLOTHES_TEXTURE_NECKLACE
+		CLOTHES_MODEL_BRACELET, // 14: CLOTHES_TEXTURE_BRACELET (watch)
+		CLOTHES_MODEL_GLASSES, // 15: CLOTHES_TEXTURE_GLASSES
+		CLOTHES_MODEL_HATS, // 16: CLOTHES_TEXTURE_HATS
+		CLOTHES_MODEL_SPECIAL // 17: CLOTHES_TEXTURE_SPECIAL (suits, uniforms, etc.)
 	};
 	return (slot < CJ_SLOT_COUNT) ? s_mapping[slot] : CLOTHES_MODEL_UNAVAILABLE;
 }
 
 static inline void SetClothesDescHash(CPedClothesDesc* desc, uint8_t slot, uint32_t textureHash, uint32_t modelHash)
 {
-	if (!desc || slot >= CJ_SLOT_COUNT) return;
+	if (!desc || slot >= CJ_SLOT_COUNT)
+		return;
 	desc->m_anTextureKeys[slot] = textureHash;
 	eClothesModelPart modelPart = GetModelPartForTextureSlot(slot);
 	if (modelPart < 10) {
@@ -524,7 +521,8 @@ static inline void SetClothesDescHash(CPedClothesDesc* desc, uint8_t slot, uint3
 
 static inline void SetDefaultCJClothes(CPedClothesDesc* desc)
 {
-	if (!desc) return;
+	if (!desc)
+		return;
 	memset(desc, 0, sizeof(CPedClothesDesc));
 	SetClothesDescHash(desc, CLOTHES_TEXTURE_TORSO, CKeyGen::GetUppercaseKey("vest"), CKeyGen::GetUppercaseKey("vest"));
 	SetClothesDescHash(desc, CLOTHES_TEXTURE_LEGS, CKeyGen::GetUppercaseKey("jeansdenim"), CKeyGen::GetUppercaseKey("jeans"));
@@ -534,7 +532,8 @@ static inline void SetDefaultCJClothes(CPedClothesDesc* desc)
 
 bool EnsurePedIsCJ(CPed* pPed)
 {
-	if (!pPed) return false;
+	if (!pPed)
+		return false;
 	EnsureClothesSystemInitialized();
 
 	if (!pPed->m_pPlayerData) {
@@ -554,11 +553,13 @@ bool EnsurePedIsCJ(CPed* pPed)
 
 bool SetClothes(CPed* pPed, uint8_t slot, const std::string& texture, const std::string& model, bool bRebuild)
 {
-	if (!pPed || slot >= CJ_SLOT_COUNT) return false;
+	if (!pPed || slot >= CJ_SLOT_COUNT)
+		return false;
 	EnsurePedIsCJ(pPed);
 
 	auto* pClothesDesc = pPed->m_pPlayerData->m_pPedClothesDesc;
-	if (!pClothesDesc) return false;
+	if (!pClothesDesc)
+		return false;
 
 	bool isRemove = (texture.empty() || texture == "none" || texture == "0");
 	uint32_t texHash = isRemove ? 0 : CKeyGen::GetUppercaseKey(texture.c_str());
@@ -584,11 +585,13 @@ bool SetClothes(CPed* pPed, uint8_t slot, const std::string& texture, const std:
 
 bool SetClothesHash(CPed* pPed, uint8_t slot, uint32_t textureHash, uint32_t modelHash, bool bRebuild)
 {
-	if (!pPed || slot >= CJ_SLOT_COUNT) return false;
+	if (!pPed || slot >= CJ_SLOT_COUNT)
+		return false;
 	EnsurePedIsCJ(pPed);
 
 	auto* pClothesDesc = pPed->m_pPlayerData->m_pPedClothesDesc;
-	if (!pClothesDesc) return false;
+	if (!pClothesDesc)
+		return false;
 
 	// Validate that the requested texture and model actually exist in player.img
 	if (textureHash != 0 && !DoesClothesFileExist(textureHash, ".TXD")) {
@@ -615,11 +618,13 @@ bool RemoveClothes(CPed* pPed, uint8_t slot, bool bRebuild)
 
 bool SetBodyStats(CPed* pPed, float fFat, float fMuscle, bool bRebuild)
 {
-	if (!pPed) return false;
+	if (!pPed)
+		return false;
 	EnsurePedIsCJ(pPed);
 
 	auto* pClothesDesc = pPed->m_pPlayerData->m_pPedClothesDesc;
-	if (!pClothesDesc) return false;
+	if (!pClothesDesc)
+		return false;
 
 	fFat = std::clamp(fFat, 0.0f, 1000.0f);
 	fMuscle = std::clamp(fMuscle, 0.0f, 1000.0f);
@@ -640,11 +645,13 @@ bool SetBodyStats(CPed* pPed, float fFat, float fMuscle, bool bRebuild)
 
 bool ResetClothes(CPed* pPed, bool toDefault, bool bRebuild)
 {
-	if (!pPed) return false;
+	if (!pPed)
+		return false;
 	EnsurePedIsCJ(pPed);
 
 	auto* pClothesDesc = pPed->m_pPlayerData->m_pPedClothesDesc;
-	if (!pClothesDesc) return false;
+	if (!pClothesDesc)
+		return false;
 
 	if (toDefault) {
 		SetDefaultCJClothes(pClothesDesc);
@@ -660,7 +667,8 @@ bool ResetClothes(CPed* pPed, bool toDefault, bool bRebuild)
 
 bool RebuildCJ(CPed* pPed)
 {
-	if (!pPed) return false;
+	if (!pPed)
+		return false;
 	EnsureClothesSystemInitialized();
 	EnsurePedIsCJ(pPed);
 
@@ -672,10 +680,7 @@ bool RebuildCJ(CPed* pPed)
 	// Skip duplicate rebuild if ped is already wearing the exact requested clothes and stats
 	auto* pOldClothes = reinterpret_cast<CPedClothesDesc*>(0xBC1C78);
 	if (pPed->m_nModelIndex == 0 && pPed->m_pRwClump != nullptr && pOldClothes != nullptr) {
-		if (memcmp(pClothesDesc->m_anModelKeys, pOldClothes->m_anModelKeys, sizeof(pClothesDesc->m_anModelKeys)) == 0 &&
-			memcmp(pClothesDesc->m_anTextureKeys, pOldClothes->m_anTextureKeys, sizeof(pClothesDesc->m_anTextureKeys)) == 0 &&
-			pClothesDesc->m_fFatStat == pOldClothes->m_fFatStat &&
-			pClothesDesc->m_fMuscleStat == pOldClothes->m_fMuscleStat) {
+		if (memcmp(pClothesDesc->m_anModelKeys, pOldClothes->m_anModelKeys, sizeof(pClothesDesc->m_anModelKeys)) == 0 && memcmp(pClothesDesc->m_anTextureKeys, pOldClothes->m_anTextureKeys, sizeof(pClothesDesc->m_anTextureKeys)) == 0 && pClothesDesc->m_fFatStat == pOldClothes->m_fFatStat && pClothesDesc->m_fMuscleStat == pOldClothes->m_fMuscleStat) {
 			ClientLog(LogLevel::Debug, "RebuildCJ: ped already wearing requested clothes and stats, skipping duplicate rebuild");
 			return true;
 		}
@@ -708,7 +713,8 @@ bool RebuildCJ(CPed* pPed)
 
 void CacheClothes(uint16_t playerId, uint8_t slot, uint32_t textureHash, uint32_t modelHash)
 {
-	if (slot >= CJ_SLOT_COUNT) return;
+	if (slot >= CJ_SLOT_COUNT)
+		return;
 
 	if (textureHash != 0 && !DoesClothesFileExist(textureHash, ".TXD")) {
 		textureHash = 0;
@@ -740,7 +746,7 @@ void CacheBodyStats(uint16_t playerId, float fat, float muscle)
 void CacheReset(uint16_t playerId, bool toDefault)
 {
 	auto& state = g_cachedStates[playerId];
-	state = CJSkinState{};
+	state = CJSkinState {};
 	state.hasCustomSkin = true;
 	if (toDefault) {
 		CacheClothes(playerId, CLOTHES_TEXTURE_TORSO, CKeyGen::GetUppercaseKey("vest"), CKeyGen::GetUppercaseKey("vest"));
@@ -759,13 +765,16 @@ bool HasCachedState(uint16_t playerId)
 
 void ApplyCachedState(uint16_t playerId, CPed* pPed)
 {
-	if (!pPed) return;
+	if (!pPed)
+		return;
 	auto it = g_cachedStates.find(playerId);
-	if (it == g_cachedStates.end() || !it->second.hasCustomSkin) return;
+	if (it == g_cachedStates.end() || !it->second.hasCustomSkin)
+		return;
 
 	EnsurePedIsCJ(pPed);
 	auto* pClothesDesc = pPed->m_pPlayerData->m_pPedClothesDesc;
-	if (!pClothesDesc) return;
+	if (!pClothesDesc)
+		return;
 
 	auto& state = it->second;
 	memset(pClothesDesc, 0, sizeof(CPedClothesDesc));
@@ -808,10 +817,12 @@ void Process()
 
 	// 1. Synchronize cached states if needed (only when version updated or newly streamed in ped)
 	for (auto& [playerId, state] : g_cachedStates) {
-		if (!state.hasCustomSkin) continue;
+		if (!state.hasCustomSkin)
+			continue;
 
 		CPed* pPed = GetGamePed(playerId);
-		if (!pPed || pPed->m_nModelIndex != 0) continue;
+		if (!pPed || pPed->m_nModelIndex != 0)
+			continue;
 
 		if (state.appliedVersion != state.version || state.lastPed != pPed) {
 			ApplyCachedState(playerId, pPed);

@@ -8,9 +8,9 @@
 #include "utils.h"
 #include "water_zones.h"
 
-#include <MinHook.h>
 #include <RakHook/rakhook.hpp>
 #include <Events.h>
+#include <MinHook.h>
 
 #include <chrono>
 #include <format>

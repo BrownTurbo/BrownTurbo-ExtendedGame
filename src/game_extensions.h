@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace GameExtensions{
+namespace GameExtensions {
 
 // Lifecycle
 bool Initialize();
