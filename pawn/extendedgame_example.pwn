@@ -5,34 +5,43 @@
 #include <Pawn.RakNet>
 #include "extendedgame.inc"
 
-static stock Text:g_DemoTextDraw = Text:INVALID_TEXT_DRAW;
-static stock Text:g_DemoSpriteTD = Text:INVALID_TEXT_DRAW;
-static stock PlayerText:g_DemoPlayerTextDraw[MAX_PLAYERS] = {PlayerText:INVALID_TEXT_DRAW, ...};
-static stock PlayerText:g_DemoPlayerSpriteTD[MAX_PLAYERS] = {PlayerText:INVALID_TEXT_DRAW, ...};
-static stock g_DemoWaterZone = INVALID_WATER_ZONE;
+static stock Text:ExtGTextDraw = Text:INVALID_TEXT_DRAW;
+static stock Text:ExtGSpriteTD = Text:INVALID_TEXT_DRAW;
+static stock PlayerText:ExtGPlayerTextDraw[MAX_PLAYERS] = {PlayerText:INVALID_TEXT_DRAW, ...};
+static stock PlayerText:ExtGPlayerSpriteTD[MAX_PLAYERS] = {PlayerText:INVALID_TEXT_DRAW, ...};
+static stock ExtGWaterZone = INVALID_WATER_ZONE;
 
 // Demo custom roads and road side detection tracking
 #define MAX_DEMO_ROAD_OBJECTS (16)
-static stock g_DemoRoadObjects[MAX_PLAYERS][MAX_DEMO_ROAD_OBJECTS];
-static stock g_DemoRoadCount[MAX_PLAYERS] = {0, ...};
-static stock bool:g_DemoRoadCheck[MAX_PLAYERS] = {false, ...};
+#define DEMO_TRAFFIC_QUERY_INTERVAL_MS (1000)
+static stock ExtGRoadObjects[MAX_PLAYERS][MAX_DEMO_ROAD_OBJECTS];
+static stock ExtGRoadCount[MAX_PLAYERS] = {0, ...};
+static stock bool:ExtGRoadCheck[MAX_PLAYERS] = {false, ...};
+static stock ExtGTrafficQueryTimer = -1;
+static stock bool:ExtGTrafficManualQuery[MAX_PLAYERS] = {false, ...};
+static stock bool:ExtGTrafficLightStateKnown[MAX_PLAYERS] = {false, ...};
+static stock ExtGTrafficLightLastDir[MAX_PLAYERS];
+static stock ExtGTrafficLightLastState[MAX_PLAYERS];
+static stock bool:ExtGTrafficLightLastAllowed[MAX_PLAYERS] = {false, ...};
+static stock bool:ExtGTrafficLightLastDetected[MAX_PLAYERS] = {false, ...};
 
 static stock CleanupPlayerDemoRoads(playerid) {
-    for (new i = 0; i < g_DemoRoadCount[playerid]; i++) {
-        if (g_DemoRoadObjects[playerid][i] != INVALID_OBJECT_ID) {
-            DestroyObject(g_DemoRoadObjects[playerid][i]);
-            g_DemoRoadObjects[playerid][i] = INVALID_OBJECT_ID;
+    for (new i = 0; i < ExtGRoadCount[playerid]; i++) {
+        if (ExtGRoadObjects[playerid][i] != INVALID_OBJECT_ID) {
+            DestroyObject(ExtGRoadObjects[playerid][i]);
+            ExtGRoadObjects[playerid][i] = INVALID_OBJECT_ID;
         }
     }
-    g_DemoRoadCount[playerid] = 0;
-    g_DemoRoadCheck[playerid] = false;
+    ExtGRoadCount[playerid] = 0;
+    ExtGRoadCheck[playerid] = false;
 }
 
 public OnFilterScriptInit() {
     PR_Init();
+    ExtGTrafficQueryTimer = SetTimer("DemoTrafficQueryTimer", DEMO_TRAFFIC_QUERY_INTERVAL_MS, true);
     for (new i = 0; i < MAX_PLAYERS; i++) {
         for (new j = 0; j < MAX_DEMO_ROAD_OBJECTS; j++) {
-            g_DemoRoadObjects[i][j] = INVALID_OBJECT_ID;
+            ExtGRoadObjects[i][j] = INVALID_OBJECT_ID;
         }
     }
     print("==========================================================");
@@ -41,43 +50,59 @@ public OnFilterScriptInit() {
     return 1;
 }
 
-public OnFilterScriptExit() {
-    if (g_DemoTextDraw != Text:INVALID_TEXT_DRAW) {
-        TextDrawDestroy(g_DemoTextDraw);
-        g_DemoTextDraw = Text:INVALID_TEXT_DRAW;
+forward DemoTrafficQueryTimer();
+public DemoTrafficQueryTimer() {
+    for (new playerid = 0; playerid < MAX_PLAYERS; playerid++) {
+        if (IsPlayerConnected(playerid) && GetPlayerState(playerid) == PLAYER_STATE_DRIVER && HasPlayerExtendedGame(playerid)) {
+            EXTGAME::RequestTrafficQuery(playerid, 12.0);
+        }
     }
-    if (g_DemoSpriteTD != Text:INVALID_TEXT_DRAW) {
-        TextDrawDestroy(g_DemoSpriteTD);
-        g_DemoSpriteTD = Text:INVALID_TEXT_DRAW;
+    return 1;
+}
+
+public OnFilterScriptExit() {
+    if (ExtGTrafficQueryTimer != -1) {
+        KillTimer(ExtGTrafficQueryTimer);
+        ExtGTrafficQueryTimer = -1;
+    }
+    if (ExtGTextDraw != Text:INVALID_TEXT_DRAW) {
+        TextDrawDestroy(ExtGTextDraw);
+        ExtGTextDraw = Text:INVALID_TEXT_DRAW;
+    }
+    if (ExtGSpriteTD != Text:INVALID_TEXT_DRAW) {
+        TextDrawDestroy(ExtGSpriteTD);
+        ExtGSpriteTD = Text:INVALID_TEXT_DRAW;
     }
     for (new i = 0; i < MAX_PLAYERS; i++) {
-        if (g_DemoPlayerTextDraw[i] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(i, g_DemoPlayerTextDraw[i]);
-            g_DemoPlayerTextDraw[i] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerTextDraw[i] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(i, ExtGPlayerTextDraw[i]);
+            ExtGPlayerTextDraw[i] = PlayerText:INVALID_TEXT_DRAW;
         }
-        if (g_DemoPlayerSpriteTD[i] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(i, g_DemoPlayerSpriteTD[i]);
-            g_DemoPlayerSpriteTD[i] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerSpriteTD[i] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(i, ExtGPlayerSpriteTD[i]);
+            ExtGPlayerSpriteTD[i] = PlayerText:INVALID_TEXT_DRAW;
         }
         CleanupPlayerDemoRoads(i);
     }
-    if (g_DemoWaterZone != INVALID_WATER_ZONE) {
-        DestroyWaterZone(g_DemoWaterZone);
-        g_DemoWaterZone = INVALID_WATER_ZONE;
+    if (ExtGWaterZone != INVALID_WATER_ZONE) {
+        DestroyWaterZone(ExtGWaterZone);
+        ExtGWaterZone = INVALID_WATER_ZONE;
     }
     return 1;
 }
 
 public OnPlayerDisconnect(playerid, reason) {
-    if (g_DemoPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-        PlayerTextDrawDestroy(playerid, g_DemoPlayerTextDraw[playerid]);
-        g_DemoPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
+    if (ExtGPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+        PlayerTextDrawDestroy(playerid, ExtGPlayerTextDraw[playerid]);
+        ExtGPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
     }
-    if (g_DemoPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-        PlayerTextDrawDestroy(playerid, g_DemoPlayerSpriteTD[playerid]);
-        g_DemoPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
+    if (ExtGPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+        PlayerTextDrawDestroy(playerid, ExtGPlayerSpriteTD[playerid]);
+        ExtGPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
     }
     CleanupPlayerDemoRoads(playerid);
+    ExtGTrafficManualQuery[playerid] = false;
+    ExtGTrafficLightStateKnown[playerid] = false;
     return 1;
 }
 
@@ -939,34 +964,34 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /tdcreate - Creates demo textdraws to test rotation
     if (!strcmp(cmd, "/tdcreate", true)) {
-        if (g_DemoTextDraw != Text:INVALID_TEXT_DRAW) {
-            TextDrawDestroy(g_DemoTextDraw);
+        if (ExtGTextDraw != Text:INVALID_TEXT_DRAW) {
+            TextDrawDestroy(ExtGTextDraw);
         }
-        if (g_DemoSpriteTD != Text:INVALID_TEXT_DRAW) {
-            TextDrawDestroy(g_DemoSpriteTD);
+        if (ExtGSpriteTD != Text:INVALID_TEXT_DRAW) {
+            TextDrawDestroy(ExtGSpriteTD);
         }
 
         // 1. Text TextDraw
         new textStr[] = "BrownTurbo TextDraw Rotation";
-        g_DemoTextDraw = TextDrawCreate(320.0, 200.0, textStr);
-        TextDrawAlignment(g_DemoTextDraw, 2); // Center
-        TextDrawFont(g_DemoTextDraw, 1);
-        TextDrawLetterSize(g_DemoTextDraw, 0.45, 1.8);
-        TextDrawColor(g_DemoTextDraw, 0x00FF00FF);
-        TextDrawSetOutline(g_DemoTextDraw, 1);
-        TextDrawUseBox(g_DemoTextDraw, 1);
-        TextDrawBoxColor(g_DemoTextDraw, 0x00000088);
-        TextDrawTextSize(g_DemoTextDraw, 20.0, 260.0);
-        TextDrawShowForPlayer(playerid, g_DemoTextDraw);
+        ExtGTextDraw = TextDrawCreate(320.0, 200.0, textStr);
+        TextDrawAlignment(ExtGTextDraw, 2); // Center
+        TextDrawFont(ExtGTextDraw, 1);
+        TextDrawLetterSize(ExtGTextDraw, 0.45, 1.8);
+        TextDrawColor(ExtGTextDraw, 0x00FF00FF);
+        TextDrawSetOutline(ExtGTextDraw, 1);
+        TextDrawUseBox(ExtGTextDraw, 1);
+        TextDrawBoxColor(ExtGTextDraw, 0x00000088);
+        TextDrawTextSize(ExtGTextDraw, 20.0, 260.0);
+        TextDrawShowForPlayer(playerid, ExtGTextDraw);
 
         // 2. Sprite TextDraw (LD_BEAT:chit)
         new spriteStr[] = "LD_BEAT:chit";
-        g_DemoSpriteTD = TextDrawCreate(320.0, 260.0, spriteStr);
-        TextDrawFont(g_DemoSpriteTD, 4); // TXD Sprite
-        TextDrawColor(g_DemoSpriteTD, 0xFFFFFFFF);
-        TextDrawTextSize(g_DemoSpriteTD, 50.0, 50.0);
-        TextDrawAlignment(g_DemoSpriteTD, 2);
-        TextDrawShowForPlayer(playerid, g_DemoSpriteTD);
+        ExtGSpriteTD = TextDrawCreate(320.0, 260.0, spriteStr);
+        TextDrawFont(ExtGSpriteTD, 4); // TXD Sprite
+        TextDrawColor(ExtGSpriteTD, 0xFFFFFFFF);
+        TextDrawTextSize(ExtGSpriteTD, 50.0, 50.0);
+        TextDrawAlignment(ExtGSpriteTD, 2);
+        TextDrawShowForPlayer(playerid, ExtGSpriteTD);
 
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Created demo TextDraws! Use /tdrotate, /tdspin, /tdreset, /tddestroy.");
         return 1;
@@ -974,7 +999,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /tdrotate [angle] [optional: spinspeed]
     if (!strcmp(cmd, "/tdrotate", true)) {
-        if (g_DemoTextDraw == Text:INVALID_TEXT_DRAW) {
+        if (ExtGTextDraw == Text:INVALID_TEXT_DRAW) {
             SendClientMessage(playerid, 0xFF0000AA, "Please create demo textdraws first with /tdcreate!");
             return 1;
         }
@@ -1002,8 +1027,8 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         }
         _ParseFloatStrict(part1, angle);
 
-        SetTextDrawRotation(g_DemoTextDraw, angle, -1.0, -1.0, spin);
-        SetTextDrawRotation(g_DemoSpriteTD, angle, -1.0, -1.0, spin);
+        SetTextDrawRotation(ExtGTextDraw, angle, -1.0, -1.0, spin);
+        SetTextDrawRotation(ExtGSpriteTD, angle, -1.0, -1.0, spin);
 
         new msg[144];
         format(msg, sizeof(msg), "[ExtendedGame] TextDraw rotation set to %.1f deg (spin: %.1f deg/s).", angle, spin);
@@ -1013,7 +1038,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /tdspin [spinspeed]
     if (!strcmp(cmd, "/tdspin", true)) {
-        if (g_DemoTextDraw == Text:INVALID_TEXT_DRAW) {
+        if (ExtGTextDraw == Text:INVALID_TEXT_DRAW) {
             SendClientMessage(playerid, 0xFF0000AA, "Please create demo textdraws first with /tdcreate!");
             return 1;
         }
@@ -1026,8 +1051,8 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             SendClientMessage(playerid, 0xFF0000AA, "Invalid spin speed.");
             return 1;
         }
-        SetTextDrawRotation(g_DemoTextDraw, 0.0, -1.0, -1.0, spin);
-        SetTextDrawRotation(g_DemoSpriteTD, 0.0, -1.0, -1.0, spin);
+        SetTextDrawRotation(ExtGTextDraw, 0.0, -1.0, -1.0, spin);
+        SetTextDrawRotation(ExtGSpriteTD, 0.0, -1.0, -1.0, spin);
 
         new msg[128];
         format(msg, sizeof(msg), "[ExtendedGame] Continuous spin set to %.1f deg/s.", spin);
@@ -1037,11 +1062,11 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /tdreset
     if (!strcmp(cmd, "/tdreset", true)) {
-        if (g_DemoTextDraw != Text:INVALID_TEXT_DRAW) {
-            ResetTextDrawRotation(g_DemoTextDraw);
+        if (ExtGTextDraw != Text:INVALID_TEXT_DRAW) {
+            ResetTextDrawRotation(ExtGTextDraw);
         }
-        if (g_DemoSpriteTD != Text:INVALID_TEXT_DRAW) {
-            ResetTextDrawRotation(g_DemoSpriteTD);
+        if (ExtGSpriteTD != Text:INVALID_TEXT_DRAW) {
+            ResetTextDrawRotation(ExtGSpriteTD);
         }
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] TextDraw rotations reset to 0.");
         return 1;
@@ -1049,13 +1074,13 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /tddestroy
     if (!strcmp(cmd, "/tddestroy", true)) {
-        if (g_DemoTextDraw != Text:INVALID_TEXT_DRAW) {
-            TextDrawDestroy(g_DemoTextDraw);
-            g_DemoTextDraw = Text:INVALID_TEXT_DRAW;
+        if (ExtGTextDraw != Text:INVALID_TEXT_DRAW) {
+            TextDrawDestroy(ExtGTextDraw);
+            ExtGTextDraw = Text:INVALID_TEXT_DRAW;
         }
-        if (g_DemoSpriteTD != Text:INVALID_TEXT_DRAW) {
-            TextDrawDestroy(g_DemoSpriteTD);
-            g_DemoSpriteTD = Text:INVALID_TEXT_DRAW;
+        if (ExtGSpriteTD != Text:INVALID_TEXT_DRAW) {
+            TextDrawDestroy(ExtGSpriteTD);
+            ExtGSpriteTD = Text:INVALID_TEXT_DRAW;
         }
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Demo TextDraws destroyed.");
         return 1;
@@ -1063,36 +1088,36 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /ptdcreate - Creates demo per-player textdraws to test per-player rotation
     if (!strcmp(cmd, "/ptdcreate", true)) {
-        if (g_DemoPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(playerid, g_DemoPlayerTextDraw[playerid]);
-            g_DemoPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(playerid, ExtGPlayerTextDraw[playerid]);
+            ExtGPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
         }
-        if (g_DemoPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(playerid, g_DemoPlayerSpriteTD[playerid]);
-            g_DemoPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(playerid, ExtGPlayerSpriteTD[playerid]);
+            ExtGPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
         }
 
         // 1. Per-Player Text TextDraw
         new textStr[] = "BrownTurbo Player TextDraw";
-        g_DemoPlayerTextDraw[playerid] = CreatePlayerTextDraw(playerid, 320.0, 140.0, textStr);
-        PlayerTextDrawAlignment(playerid, g_DemoPlayerTextDraw[playerid], 2); // Center
-        PlayerTextDrawFont(playerid, g_DemoPlayerTextDraw[playerid], 1);
-        PlayerTextDrawLetterSize(playerid, g_DemoPlayerTextDraw[playerid], 0.45, 1.8);
-        PlayerTextDrawColor(playerid, g_DemoPlayerTextDraw[playerid], 0xFFFF00FF); // Yellow
-        PlayerTextDrawSetOutline(playerid, g_DemoPlayerTextDraw[playerid], 1);
-        PlayerTextDrawUseBox(playerid, g_DemoPlayerTextDraw[playerid], 1);
-        PlayerTextDrawBoxColor(playerid, g_DemoPlayerTextDraw[playerid], 0x00000088);
-        PlayerTextDrawTextSize(playerid, g_DemoPlayerTextDraw[playerid], 20.0, 260.0);
-        PlayerTextDrawShow(playerid, g_DemoPlayerTextDraw[playerid]);
+        ExtGPlayerTextDraw[playerid] = CreatePlayerTextDraw(playerid, 320.0, 140.0, textStr);
+        PlayerTextDrawAlignment(playerid, ExtGPlayerTextDraw[playerid], 2); // Center
+        PlayerTextDrawFont(playerid, ExtGPlayerTextDraw[playerid], 1);
+        PlayerTextDrawLetterSize(playerid, ExtGPlayerTextDraw[playerid], 0.45, 1.8);
+        PlayerTextDrawColor(playerid, ExtGPlayerTextDraw[playerid], 0xFFFF00FF); // Yellow
+        PlayerTextDrawSetOutline(playerid, ExtGPlayerTextDraw[playerid], 1);
+        PlayerTextDrawUseBox(playerid, ExtGPlayerTextDraw[playerid], 1);
+        PlayerTextDrawBoxColor(playerid, ExtGPlayerTextDraw[playerid], 0x00000088);
+        PlayerTextDrawTextSize(playerid, ExtGPlayerTextDraw[playerid], 20.0, 260.0);
+        PlayerTextDrawShow(playerid, ExtGPlayerTextDraw[playerid]);
 
         // 2. Per-Player Sprite TextDraw (LD_BEAT:chit)
         new spriteStr[] = "LD_BEAT:chit";
-        g_DemoPlayerSpriteTD[playerid] = CreatePlayerTextDraw(playerid, 320.0, 80.0, spriteStr);
-        PlayerTextDrawFont(playerid, g_DemoPlayerSpriteTD[playerid], 4); // TXD Sprite
-        PlayerTextDrawColor(playerid, g_DemoPlayerSpriteTD[playerid], 0x00FFFFFF); // Cyan
-        PlayerTextDrawTextSize(playerid, g_DemoPlayerSpriteTD[playerid], 50.0, 50.0);
-        PlayerTextDrawAlignment(playerid, g_DemoPlayerSpriteTD[playerid], 2);
-        PlayerTextDrawShow(playerid, g_DemoPlayerSpriteTD[playerid]);
+        ExtGPlayerSpriteTD[playerid] = CreatePlayerTextDraw(playerid, 320.0, 80.0, spriteStr);
+        PlayerTextDrawFont(playerid, ExtGPlayerSpriteTD[playerid], 4); // TXD Sprite
+        PlayerTextDrawColor(playerid, ExtGPlayerSpriteTD[playerid], 0x00FFFFFF); // Cyan
+        PlayerTextDrawTextSize(playerid, ExtGPlayerSpriteTD[playerid], 50.0, 50.0);
+        PlayerTextDrawAlignment(playerid, ExtGPlayerSpriteTD[playerid], 2);
+        PlayerTextDrawShow(playerid, ExtGPlayerSpriteTD[playerid]);
 
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Created demo Per-Player TextDraws! Use /ptdrotate, /ptdspin, /ptdreset, /ptddestroy.");
         return 1;
@@ -1100,7 +1125,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /ptdrotate [angle] [optional: spinspeed]
     if (!strcmp(cmd, "/ptdrotate", true)) {
-        if (g_DemoPlayerTextDraw[playerid] == PlayerText:INVALID_TEXT_DRAW) {
+        if (ExtGPlayerTextDraw[playerid] == PlayerText:INVALID_TEXT_DRAW) {
             SendClientMessage(playerid, 0xFF0000AA, "Please create demo player textdraws first with /ptdcreate!");
             return 1;
         }
@@ -1128,8 +1153,8 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         }
         _ParseFloatStrict(part1, angle);
 
-        SetPlayerTextDrawRotation(playerid, g_DemoPlayerTextDraw[playerid], angle, -1.0, -1.0, spin);
-        SetPlayerTextDrawRotation(playerid, g_DemoPlayerSpriteTD[playerid], angle, -1.0, -1.0, spin);
+        SetPlayerTextDrawRotation(playerid, ExtGPlayerTextDraw[playerid], angle, -1.0, -1.0, spin);
+        SetPlayerTextDrawRotation(playerid, ExtGPlayerSpriteTD[playerid], angle, -1.0, -1.0, spin);
 
         new msg[144];
         format(msg, sizeof(msg), "[ExtendedGame] Per-Player TextDraw rotation set to %.1f deg (spin: %.1f deg/s).", angle, spin);
@@ -1139,7 +1164,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /ptdspin [spinspeed]
     if (!strcmp(cmd, "/ptdspin", true)) {
-        if (g_DemoPlayerTextDraw[playerid] == PlayerText:INVALID_TEXT_DRAW) {
+        if (ExtGPlayerTextDraw[playerid] == PlayerText:INVALID_TEXT_DRAW) {
             SendClientMessage(playerid, 0xFF0000AA, "Please create demo player textdraws first with /ptdcreate!");
             return 1;
         }
@@ -1152,8 +1177,8 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             SendClientMessage(playerid, 0xFF0000AA, "Invalid spin speed.");
             return 1;
         }
-        SetPlayerTextDrawRotation(playerid, g_DemoPlayerTextDraw[playerid], 0.0, -1.0, -1.0, spin);
-        SetPlayerTextDrawRotation(playerid, g_DemoPlayerSpriteTD[playerid], 0.0, -1.0, -1.0, spin);
+        SetPlayerTextDrawRotation(playerid, ExtGPlayerTextDraw[playerid], 0.0, -1.0, -1.0, spin);
+        SetPlayerTextDrawRotation(playerid, ExtGPlayerSpriteTD[playerid], 0.0, -1.0, -1.0, spin);
 
         new msg[128];
         format(msg, sizeof(msg), "[ExtendedGame] Continuous per-player spin set to %.1f deg/s.", spin);
@@ -1163,11 +1188,11 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /ptdreset
     if (!strcmp(cmd, "/ptdreset", true)) {
-        if (g_DemoPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            ResetPlayerTextDrawRotation(playerid, g_DemoPlayerTextDraw[playerid]);
+        if (ExtGPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            ResetPlayerTextDrawRotation(playerid, ExtGPlayerTextDraw[playerid]);
         }
-        if (g_DemoPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            ResetPlayerTextDrawRotation(playerid, g_DemoPlayerSpriteTD[playerid]);
+        if (ExtGPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            ResetPlayerTextDrawRotation(playerid, ExtGPlayerSpriteTD[playerid]);
         }
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Per-Player TextDraw rotations reset to 0.");
         return 1;
@@ -1175,13 +1200,13 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // Command: /ptddestroy
     if (!strcmp(cmd, "/ptddestroy", true)) {
-        if (g_DemoPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(playerid, g_DemoPlayerTextDraw[playerid]);
-            g_DemoPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerTextDraw[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(playerid, ExtGPlayerTextDraw[playerid]);
+            ExtGPlayerTextDraw[playerid] = PlayerText:INVALID_TEXT_DRAW;
         }
-        if (g_DemoPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
-            PlayerTextDrawDestroy(playerid, g_DemoPlayerSpriteTD[playerid]);
-            g_DemoPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
+        if (ExtGPlayerSpriteTD[playerid] != PlayerText:INVALID_TEXT_DRAW) {
+            PlayerTextDrawDestroy(playerid, ExtGPlayerSpriteTD[playerid]);
+            ExtGPlayerSpriteTD[playerid] = PlayerText:INVALID_TEXT_DRAW;
         }
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Demo Per-Player TextDraws destroyed.");
         return 1;
@@ -1216,9 +1241,9 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             _ParseFloatStrict(part1, size);
         }
 
-        if (g_DemoWaterZone != INVALID_WATER_ZONE) {
-            DestroyWaterZone(g_DemoWaterZone);
-            g_DemoWaterZone = INVALID_WATER_ZONE;
+        if (ExtGWaterZone != INVALID_WATER_ZONE) {
+            DestroyWaterZone(ExtGWaterZone);
+            ExtGWaterZone = INVALID_WATER_ZONE;
         }
 
         new Float:half = size / 2.0;
@@ -1229,27 +1254,27 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         new Float:waterZ = z + offset;
         new Float:bottomZ = z - 20.0;
 
-        g_DemoWaterZone = CreateWaterZone(minX, minY, maxX, maxY, waterZ, bottomZ);
-        if (g_DemoWaterZone == INVALID_WATER_ZONE) {
+        ExtGWaterZone = CreateWaterZone(minX, minY, maxX, maxY, waterZ, bottomZ);
+        if (ExtGWaterZone == INVALID_WATER_ZONE) {
             SendClientMessage(playerid, 0xFF0000AA, "[ExtendedGame] Failed to create water zone (limit reached or invalid params).");
             return 1;
         }
 
         new msg[144];
-        format(msg, sizeof(msg), "[ExtendedGame] Water zone #%d created! Size: %.1fx%.1f m, Surface Z: %.2f m. Use /wzlevel, /wzdestroy.", g_DemoWaterZone, size, size, waterZ);
+        format(msg, sizeof(msg), "[ExtendedGame] Water zone #%d created! Size: %.1fx%.1f m, Surface Z: %.2f m. Use /wzlevel, /wzdestroy.", ExtGWaterZone, size, size, waterZ);
         SendClientMessage(playerid, 0x00FF00AA, msg);
         return 1;
     }
 
     // Command: /wzlevel [height] - Change custom water zone height
     if (!strcmp(cmd, "/wzlevel", true)) {
-        if (g_DemoWaterZone == INVALID_WATER_ZONE) {
+        if (ExtGWaterZone == INVALID_WATER_ZONE) {
             SendClientMessage(playerid, 0xFF0000AA, "Please create a demo water zone first with /wzcreate!");
             return 1;
         }
         if (params[0] == '\0') {
             new Float:current = 0.0;
-            GetWaterZoneLevel(g_DemoWaterZone, current);
+            GetWaterZoneLevel(ExtGWaterZone, current);
             new msg[128];
             format(msg, sizeof(msg), "Usage: /wzlevel [height] (current: %.2f m)", current);
             SendClientMessage(playerid, 0xFF0000AA, msg);
@@ -1260,21 +1285,21 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             SendClientMessage(playerid, 0xFF0000AA, "Please provide a numeric water height.");
             return 1;
         }
-        SetWaterZoneLevel(g_DemoWaterZone, newLevel);
+        SetWaterZoneLevel(ExtGWaterZone, newLevel);
         new msg[128];
-        format(msg, sizeof(msg), "[ExtendedGame] Water zone #%d level set to %.2f m.", g_DemoWaterZone, newLevel);
+        format(msg, sizeof(msg), "[ExtendedGame] Water zone #%d level set to %.2f m.", ExtGWaterZone, newLevel);
         SendClientMessage(playerid, 0x00FF00AA, msg);
         return 1;
     }
 
     // Command: /wzdestroy - Destroy custom water zone
     if (!strcmp(cmd, "/wzdestroy", true)) {
-        if (g_DemoWaterZone == INVALID_WATER_ZONE) {
+        if (ExtGWaterZone == INVALID_WATER_ZONE) {
             SendClientMessage(playerid, 0xFF0000AA, "No demo water zone is active.");
             return 1;
         }
-        DestroyWaterZone(g_DemoWaterZone);
-        g_DemoWaterZone = INVALID_WATER_ZONE;
+        DestroyWaterZone(ExtGWaterZone);
+        ExtGWaterZone = INVALID_WATER_ZONE;
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Demo water zone destroyed.");
         return 1;
     }
@@ -1563,7 +1588,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // --- Road Side Check & Wrong-Way Detection ---
     if (!strcmp(cmd, "/roadcheck", true)) {
-        new bool:newToggle = !g_DemoRoadCheck[playerid];
+        new bool:newToggle = !ExtGRoadCheck[playerid];
         new bool:autoWarn = true;
         new interval = 3000;
 
@@ -1577,7 +1602,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             }
         }
 
-        g_DemoRoadCheck[playerid] = newToggle;
+        ExtGRoadCheck[playerid] = newToggle;
         EXTGAME::ToggleRoadSideCheck(playerid, newToggle, autoWarn, interval);
         new msg[144];
         if (newToggle) {
@@ -1599,7 +1624,12 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             if (lookahead > 100.0) lookahead = 100.0;
         }
 
-        EXTGAME::RequestTrafficQuery(playerid, lookahead);
+        ExtGTrafficManualQuery[playerid] = true;
+        if (!EXTGAME::RequestTrafficQuery(playerid, lookahead)) {
+            ExtGTrafficManualQuery[playerid] = false;
+            SendClientMessage(playerid, 0xFF3333AA, "[ExtendedGame] Traffic query could not be sent.");
+            return 1;
+        }
         new msg[144];
         format(msg, sizeof(msg), "[ExtendedGame] Querying traffic & lane status (lookahead: %.1fm)...", lookahead);
         SendClientMessage(playerid, 0x00FFCCAA, msg);
@@ -1608,7 +1638,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     // --- Custom Road Objects & Virtual Segments ---
     if (!strcmp(cmd, "/spawnroad", true)) {
-        if (g_DemoRoadCount[playerid] >= MAX_DEMO_ROAD_OBJECTS) {
+        if (ExtGRoadCount[playerid] >= MAX_DEMO_ROAD_OBJECTS) {
             SendClientMessage(playerid, 0xFF0000AA, "[ExtendedGame] Maximum custom demo road objects reached (16). Use /clearroads first.");
             return 1;
         }
@@ -1634,13 +1664,13 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             return 1;
         }
 
-        g_DemoRoadObjects[playerid][g_DemoRoadCount[playerid]++] = objId;
+        ExtGRoadObjects[playerid][ExtGRoadCount[playerid]++] = objId;
 
         // Register custom road object with client plugin
         EXTGAME::RegisterCustomRoadObject(playerid, objId, modelid, spawnX, spawnY, spawnZ, 0.0, 0.0, pa, 1, 1, 10.0);
 
         new msg[144];
-        format(msg, sizeof(msg), "[ExtendedGame] Spawned custom road object #%d (Model %d, ObjID %d) at (%.1f, %.1f, %.1f)!", g_DemoRoadCount[playerid], modelid, objId, spawnX, spawnY, spawnZ);
+        format(msg, sizeof(msg), "[ExtendedGame] Spawned custom road object #%d (Model %d, ObjID %d) at (%.1f, %.1f, %.1f)!", ExtGRoadCount[playerid], modelid, objId, spawnX, spawnY, spawnZ);
         SendClientMessage(playerid, 0x00FF00AA, msg);
         SendClientMessage(playerid, 0xAAAAAAFF, "  Traffic & GPS systems now recognize this object as a 2-lane road!");
         return 1;
@@ -1761,6 +1791,31 @@ public OnPlayerTrafficQuery(playerid, status, side, laneIndex, totalLanes,
     Float:lateralDeviation, Float:targetX, Float:targetY, Float:targetZ, Float:inclineDeg,
     bool:isCustomRoad, customObjectId, trafficLightDir, trafficLightState,
     bool:movementAllowed, bool:hasTrafficLight) {
+    new bool:manualQuery = ExtGTrafficManualQuery[playerid];
+    ExtGTrafficManualQuery[playerid] = false;
+
+    new bool:trafficLightChanged =
+        !ExtGTrafficLightStateKnown[playerid] ||
+        ExtGTrafficLightLastDir[playerid] != trafficLightDir ||
+        ExtGTrafficLightLastState[playerid] != trafficLightState ||
+        ExtGTrafficLightLastAllowed[playerid] != movementAllowed ||
+        ExtGTrafficLightLastDetected[playerid] != hasTrafficLight;
+    ExtGTrafficLightStateKnown[playerid] = true;
+    ExtGTrafficLightLastDir[playerid] = trafficLightDir;
+    ExtGTrafficLightLastState[playerid] = trafficLightState;
+    ExtGTrafficLightLastAllowed[playerid] = movementAllowed;
+    ExtGTrafficLightLastDetected[playerid] = hasTrafficLight;
+
+    if (!manualQuery) {
+        if (trafficLightChanged) {
+            new msg[128];
+            format(msg, sizeof(msg), "[Traffic Light] dir=%d state=%d allowed=%d detected=%d",
+                trafficLightDir, trafficLightState, movementAllowed, hasTrafficLight);
+            SendClientMessage(playerid, 0x00FFCCAA, msg);
+        }
+        return 1;
+    }
+
     new msg[192];
     new sideStr[24];
     if (side == ROAD_SIDE_RIGHT) sideStr = "Right (Correct)";
