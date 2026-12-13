@@ -290,6 +290,36 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         return 1;
     }
 
+    if (!strcmp(cmd, "/pbfeatures", true)) {
+        // Slot 1: Linear gradient + smooth LERP + live {pct}% label
+        CreateClientProgressBar(playerid, 1, 240.0, 360.0, 160.0, 14.0,
+            0xEF4444FF, 100.0, 0.0, CLIENT_PROGRESS_BAR_DIR_RIGHT,
+            0x00000090, 0xFFFFFFFF, 1.0, 75.0, true,
+            CLIENT_PROGRESS_BAR_FLAG_GRADIENT | CLIENT_PROGRESS_BAR_FLAG_LABEL | CLIENT_PROGRESS_BAR_FLAG_LERP,
+            "Boost: {pct}%");
+        SetClientProgressBarGradient(playerid, 1, 0xEF4444FF, 0x10B981FF, true);
+
+        // Slot 2: Radial ring with auto-fill loop + gradient
+        CreateClientProgressBar(playerid, 2, 420.0, 344.0, 44.0, 44.0,
+            0x3B82F6FF, 100.0, 0.0, CLIENT_PROGRESS_BAR_DIR_RADIAL_CW,
+            0x00000080, 0xFFFFFFFF, 1.0, 0.0, true,
+            CLIENT_PROGRESS_BAR_FLAG_RADIAL | CLIENT_PROGRESS_BAR_FLAG_GRADIENT | CLIENT_PROGRESS_BAR_FLAG_AUTOFILL | CLIENT_PROGRESS_BAR_FLAG_LABEL,
+            "{pct}%");
+        SetClientProgressBarGradient(playerid, 2, 0x3B82F6FF, 0xA855F7FF, true);
+        SetClientProgressBarAutoFill(playerid, 2, 25.0, true, true);
+
+        // Slot 3: Blinking low-warning bar
+        CreateClientProgressBar(playerid, 3, 240.0, 380.0, 160.0, 10.0,
+            0xF59E0BFF, 100.0, 0.0, CLIENT_PROGRESS_BAR_DIR_RIGHT,
+            0x00000090, 0x000000FF, 1.0, 20.0, true,
+            CLIENT_PROGRESS_BAR_FLAG_BLINK | CLIENT_PROGRESS_BAR_FLAG_LABEL,
+            "LOW FUEL ({val}/{max})");
+        SetClientProgressBarBlink(playerid, 3, 0.5, 25.0, true);
+
+        SendClientMessage(playerid, 0x00FFCCFF, "[ExtendedGame] Spawned gradient, radial, auto-fill, label, and blink progress bar demos!");
+        return 1;
+    }
+
     if (!strcmp(cmd, "/stopstream", true)) {
         StopClientAudioStream(playerid);
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Audio stream stopped.");

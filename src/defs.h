@@ -153,6 +153,15 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM = 92, // uint8_t streamId, float seconds
 	EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM = 93, // uint8_t streamId, string8 URL
 	EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE = 94, // uint8_t streamId
+
+	// Actions 95..101: Extended client progress bar features & live editor updates
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL = 95, // uint8_t id, uint32_t color, float scale, uint8_t align, string8 label
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT = 96, // uint8_t id, uint8_t enable, uint32_t startColor, uint32_t endColor
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL = 97, // uint8_t id, uint8_t enable, uint8_t clockwise, float thickness, float startAngleDeg
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL = 98, // uint8_t id, uint8_t enable, uint8_t loop, float ratePerSecond
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK = 99, // uint8_t id, uint8_t enable, float intervalSeconds, float threshold
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS = 100, // uint8_t id, float x, float y, float width, float height
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE = 101, // uint8_t id, uint8_t direction, uint32_t fillColor, uint32_t bgColor, uint32_t borderColor, float borderSize, uint8_t flags
 };
 
 // Road Side Status

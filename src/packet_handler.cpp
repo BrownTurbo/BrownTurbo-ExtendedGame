@@ -514,22 +514,25 @@ bool OnReceivePacket(Packet* p)
 		uint8_t flags = 0;
 		ClientProgressBars::BarConfig config;
 		if (!(bs.Read(barId)
-			&& bs.Read(config.x)
-			&& bs.Read(config.y)
-			&& bs.Read(config.width)
-			&& bs.Read(config.height)
-			&& bs.Read(config.value)
-			&& bs.Read(config.maxValue)
-			&& bs.Read(config.minValue)
-			&& bs.Read(config.direction)
-			&& bs.Read(config.fillColor)
-			&& bs.Read(config.backgroundColor)
-			&& bs.Read(config.borderColor)
-			&& bs.Read(config.borderSize)
-			&& bs.Read(barVisible)
-			&& bs.Read(flags))) {
+				&& bs.Read(config.x)
+				&& bs.Read(config.y)
+				&& bs.Read(config.width)
+				&& bs.Read(config.height)
+				&& bs.Read(config.value)
+				&& bs.Read(config.maxValue)
+				&& bs.Read(config.minValue)
+				&& bs.Read(config.direction)
+				&& bs.Read(config.fillColor)
+				&& bs.Read(config.backgroundColor)
+				&& bs.Read(config.borderColor)
+				&& bs.Read(config.borderSize)
+				&& bs.Read(barVisible)
+				&& bs.Read(flags))) {
 			ClientLog(LogLevel::Warning, "Malformed client progress bar create packet");
 			break;
+		}
+		if (bs.GetNumberOfUnreadBits() >= 8) {
+			ReadPacketString(bs, config.label, 63);
 		}
 		config.visible = barVisible != 0;
 		config.flags = flags;
@@ -542,13 +545,17 @@ bool OnReceivePacket(Packet* p)
 	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE: {
 		uint8_t barId = 0;
 		float value = 0.0f;
-		std::string label; // parsed to keep the stream aligned; rendered once FLAG_LABEL exists
+		std::string label;
 		if (!(bs.Read(barId) && bs.Read(value) && ReadPacketString(bs, label, 63))) {
 			ClientLog(LogLevel::Warning, "Malformed client progress bar value packet");
 			break;
 		}
 		if (!ClientProgressBars::SetValue(barId, value)) {
 			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar value update: id={}, value={:.3f}", barId, value));
+			break;
+		}
+		if (!label.empty()) {
+			ClientProgressBars::SetLabelText(barId, label);
 		}
 		break;
 	}
@@ -570,6 +577,118 @@ bool OnReceivePacket(Packet* p)
 		uint8_t barId = 0;
 		if (bs.Read(barId) && !ClientProgressBars::Destroy(barId)) {
 			ClientLog(LogLevel::Warning, std::format("Could not destroy client progress bar: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL: {
+		uint8_t barId = 0;
+		uint32_t color = 0xFFFFFFFF;
+		float scale = 0.0f;
+		uint8_t align = 0;
+		std::string label;
+		if (!(bs.Read(barId) && bs.Read(color) && bs.Read(scale) && bs.Read(align) && ReadPacketString(bs, label, 63))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar label packet");
+			break;
+		}
+		if (!ClientProgressBars::SetLabel(barId, label, color, scale, align)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar label update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT: {
+		uint8_t barId = 0;
+		uint8_t enable = 0;
+		uint32_t startColor = 0;
+		uint32_t endColor = 0;
+		if (!(bs.Read(barId) && bs.Read(enable) && bs.Read(startColor) && bs.Read(endColor))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar gradient packet");
+			break;
+		}
+		if (enable > 1 || !ClientProgressBars::SetGradient(barId, enable != 0, startColor, endColor)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar gradient update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL: {
+		uint8_t barId = 0;
+		uint8_t enable = 0;
+		uint8_t clockwise = 1;
+		float thickness = 0.0f;
+		float startAngle = -90.0f;
+		if (!(bs.Read(barId) && bs.Read(enable) && bs.Read(clockwise) && bs.Read(thickness) && bs.Read(startAngle))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar radial packet");
+			break;
+		}
+		if (enable > 1 || clockwise > 1 || !ClientProgressBars::SetRadial(barId, enable != 0, clockwise != 0, thickness, startAngle)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar radial update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL: {
+		uint8_t barId = 0;
+		uint8_t enable = 0;
+		uint8_t loop = 0;
+		float ratePerSec = 0.0f;
+		if (!(bs.Read(barId) && bs.Read(enable) && bs.Read(loop) && bs.Read(ratePerSec))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar autofill packet");
+			break;
+		}
+		if (enable > 1 || loop > 1 || !ClientProgressBars::SetAutoFill(barId, enable != 0, loop != 0, ratePerSec)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar autofill update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK: {
+		uint8_t barId = 0;
+		uint8_t enable = 0;
+		float intervalSec = 0.5f;
+		float threshold = -1.0f;
+		if (!(bs.Read(barId) && bs.Read(enable) && bs.Read(intervalSec) && bs.Read(threshold))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar blink packet");
+			break;
+		}
+		if (enable > 1 || !ClientProgressBars::SetBlink(barId, enable != 0, intervalSec, threshold)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar blink update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS: {
+		uint8_t barId = 0;
+		float x = 0.0f;
+		float y = 0.0f;
+		float width = 0.0f;
+		float height = 0.0f;
+		if (!(bs.Read(barId) && bs.Read(x) && bs.Read(y) && bs.Read(width) && bs.Read(height))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar position packet");
+			break;
+		}
+		if (!ClientProgressBars::SetPosition(barId, x, y, width, height)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar position update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE: {
+		uint8_t barId = 0;
+		uint8_t direction = 0;
+		uint32_t fillColor = 0;
+		uint32_t bgColor = 0;
+		uint32_t borderColor = 0;
+		float borderSize = 1.0f;
+		uint8_t flags = 0;
+		if (!(bs.Read(barId) && bs.Read(direction) && bs.Read(fillColor) && bs.Read(bgColor)
+				&& bs.Read(borderColor) && bs.Read(borderSize) && bs.Read(flags))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar style packet");
+			break;
+		}
+		if (!ClientProgressBars::SetStyle(barId, direction, fillColor, bgColor, borderColor, borderSize, flags)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar style update: id={}", barId));
 		}
 		break;
 	}

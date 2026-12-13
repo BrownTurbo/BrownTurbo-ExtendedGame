@@ -24,7 +24,7 @@
 5. **MTA-style Water Controls**:
    - Set world sea and lake heights independently, optionally change outside-world sea height, and reset world water to its original levels.
    - Set water wave intensity from `0%` to `100%` of GTA:SA's normal waviness; `-1.0` restores native weather-driven waves.
-   - Render server-controlled progress bars directly in the client HUD, with four fill directions and no PlayerTextDraw pool usage.
+   - Render up to 64 server-controlled progress bars directly in the client HUD (4 linear directions + CW/CCW radial rings), with 2-color gradients, dynamic {val}/{max}/{pct} labels, smooth LERP interpolation, auto-fill, blinking, and an interactive editor (pawn/progressbar_editor.pwn).
    - For setters that support `playerid = -1`, the change applies to all current players and is retained as the default for future players.
 6. **Client Audio Streams**:
    - Play direct HTTP(S) audio URLs on a plugin-equipped player's client, with loop, pause/resume, volume, and optional positional attenuation/panning.

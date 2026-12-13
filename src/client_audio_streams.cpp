@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
-#include <cctype>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
@@ -153,8 +153,7 @@ namespace {
 			return false;
 		}
 
-		const bool exportsLoaded =
-			LoadBassFunction(g_Bass.init, "BASS_Init")
+		const bool exportsLoaded = LoadBassFunction(g_Bass.init, "BASS_Init")
 			&& LoadBassFunction(g_Bass.free, "BASS_Free")
 			&& LoadBassFunction(g_Bass.errorGetCode, "BASS_ErrorGetCode")
 			&& LoadBassFunction(g_Bass.getVersion, "BASS_GetVersion")
@@ -283,7 +282,8 @@ namespace {
 						pan = std::clamp(
 							((dx / distance) * listener.right.x
 								+ (dy / distance) * listener.right.y
-								+ (dz / distance) * listener.right.z) / rightLength,
+								+ (dz / distance) * listener.right.z)
+								/ rightLength,
 							-1.0f, 1.0f);
 					}
 				}
@@ -329,8 +329,7 @@ namespace {
 			return false;
 		}
 
-		ClientLog(LogLevel::Info, std::format("ClientAudioStreams[{}]: started direct audio stream (volume={}%, loop={}, positional={})",
-			streamId, slot.volume, slot.loop, slot.usePosition));
+		ClientLog(LogLevel::Info, std::format("ClientAudioStreams[{}]: started direct audio stream (volume={}%, loop={}, positional={})", streamId, slot.volume, slot.loop, slot.usePosition));
 		return true;
 	}
 
@@ -600,192 +599,192 @@ void Process()
 }
 
 bool Play(uint8_t streamId, const std::string& url, float volume, bool loop, bool usePosition,
-float x, float y, float z, float distance)
+	float x, float y, float z, float distance)
 {
-if (streamId >= MAX_STREAMS) {
-ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid streamId {}", streamId));
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid streamId {}", streamId));
+		return false;
+	}
 
-if (!IsValidUrl(url) || !IsValidSettings(volume, x, y, z, distance, usePosition)) {
-ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid URL or playback options");
-return false;
-}
+	if (!IsValidUrl(url) || !IsValidSettings(volume, x, y, z, distance, usePosition)) {
+		ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid URL or playback options");
+		return false;
+	}
 
-Command command;
-command.type = CommandType::Play;
-command.streamId = streamId;
-command.url = url;
-command.volume = volume;
-command.loop = loop;
-command.usePosition = usePosition;
-command.x = x;
-command.y = y;
-command.z = z;
-command.distance = distance;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::Play;
+	command.streamId = streamId;
+	command.url = url;
+	command.volume = volume;
+	command.loop = loop;
+	command.usePosition = usePosition;
+	command.x = x;
+	command.y = y;
+	command.z = z;
+	command.distance = distance;
+	return Enqueue(std::move(command));
 }
 
 bool Play(const std::string& url, float volume, bool loop, bool usePosition,
-float x, float y, float z, float distance)
+	float x, float y, float z, float distance)
 {
-return Play(0, url, volume, loop, usePosition, x, y, z, distance);
+	return Play(0, url, volume, loop, usePosition, x, y, z, distance);
 }
 
 bool Stop(uint8_t streamId)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-Command command;
-command.type = CommandType::Stop;
-command.streamId = streamId;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::Stop;
+	command.streamId = streamId;
+	return Enqueue(std::move(command));
 }
 
 bool Stop()
 {
-return Stop(0);
+	return Stop(0);
 }
 
 bool StopAll()
 {
-Command command;
-command.type = CommandType::StopAll;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::StopAll;
+	return Enqueue(std::move(command));
 }
 
 bool Pause(uint8_t streamId, bool pause)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-Command command;
-command.type = CommandType::Pause;
-command.streamId = streamId;
-command.pause = pause;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::Pause;
+	command.streamId = streamId;
+	command.pause = pause;
+	return Enqueue(std::move(command));
 }
 
 bool Pause(bool pause)
 {
-return Pause(0, pause);
+	return Pause(0, pause);
 }
 
 bool SetVolume(uint8_t streamId, float volume)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-if (!std::isfinite(volume) || volume < 0.0f || volume > MAX_VOLUME) {
-ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid volume {:.2f}", volume));
-return false;
-}
+	if (!std::isfinite(volume) || volume < 0.0f || volume > MAX_VOLUME) {
+		ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid volume {:.2f}", volume));
+		return false;
+	}
 
-Command command;
-command.type = CommandType::SetVolume;
-command.streamId = streamId;
-command.volume = volume;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::SetVolume;
+	command.streamId = streamId;
+	command.volume = volume;
+	return Enqueue(std::move(command));
 }
 
 bool SetVolume(float volume)
 {
-return SetVolume(0, volume);
+	return SetVolume(0, volume);
 }
 
 bool SetPosition(uint8_t streamId, float x, float y, float z, float distance)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-if (!IsValidSettings(MAX_VOLUME, x, y, z, distance, true)) {
-ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid 3D position or distance");
-return false;
-}
+	if (!IsValidSettings(MAX_VOLUME, x, y, z, distance, true)) {
+		ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid 3D position or distance");
+		return false;
+	}
 
-Command command;
-command.type = CommandType::SetPosition;
-command.streamId = streamId;
-command.x = x;
-command.y = y;
-command.z = z;
-command.distance = distance;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::SetPosition;
+	command.streamId = streamId;
+	command.x = x;
+	command.y = y;
+	command.z = z;
+	command.distance = distance;
+	return Enqueue(std::move(command));
 }
 
 bool SetPosition(float x, float y, float z, float distance)
 {
-return SetPosition(0, x, y, z, distance);
+	return SetPosition(0, x, y, z, distance);
 }
 
 bool RemovePosition(uint8_t streamId)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-Command command;
-command.type = CommandType::RemovePosition;
-command.streamId = streamId;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::RemovePosition;
+	command.streamId = streamId;
+	return Enqueue(std::move(command));
 }
 
 bool RemovePosition()
 {
-return RemovePosition(0);
+	return RemovePosition(0);
 }
 
 bool Seek(uint8_t streamId, float seconds)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-if (!std::isfinite(seconds) || seconds < 0.0f) {
-ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid seek offset {:.2f}", seconds));
-return false;
-}
+	if (!std::isfinite(seconds) || seconds < 0.0f) {
+		ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: rejected invalid seek offset {:.2f}", seconds));
+		return false;
+	}
 
-Command command;
-command.type = CommandType::Seek;
-command.streamId = streamId;
-command.seekSeconds = seconds;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::Seek;
+	command.streamId = streamId;
+	command.seekSeconds = seconds;
+	return Enqueue(std::move(command));
 }
 
 bool Queue(uint8_t streamId, const std::string& url)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-if (!IsValidUrl(url)) {
-ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid queue URL");
-return false;
-}
+	if (!IsValidUrl(url)) {
+		ClientLog(LogLevel::Warning, "ClientAudioStreams: rejected invalid queue URL");
+		return false;
+	}
 
-Command command;
-command.type = CommandType::Queue;
-command.streamId = streamId;
-command.url = url;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::Queue;
+	command.streamId = streamId;
+	command.url = url;
+	return Enqueue(std::move(command));
 }
 
 bool ClearQueue(uint8_t streamId)
 {
-if (streamId >= MAX_STREAMS) {
-return false;
-}
+	if (streamId >= MAX_STREAMS) {
+		return false;
+	}
 
-Command command;
-command.type = CommandType::ClearQueue;
-command.streamId = streamId;
-return Enqueue(std::move(command));
+	Command command;
+	command.type = CommandType::ClearQueue;
+	command.streamId = streamId;
+	return Enqueue(std::move(command));
 }
 
 }

@@ -150,6 +150,13 @@
 #define EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM         (92)
 #define EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM        (93)
 #define EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE  (94)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL    (95)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT (96)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL   (97)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL (98)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK    (99)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS      (100)
+#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE    (101)
 #define MAX_CLIENT_AUDIO_STREAM_URL_LENGTH                  (255)
 #define MAX_CLIENT_AUDIO_STREAMS                            (16)
 #define CLIENT_AUDIO_STREAM_FLAG_LOOP                       (1)
@@ -161,22 +168,25 @@
 #define CLIENT_PROGRESS_BAR_DIR_LEFT                        (1)
 #define CLIENT_PROGRESS_BAR_DIR_UP                          (2)
 #define CLIENT_PROGRESS_BAR_DIR_DOWN                        (3)
-#define CLIENT_PROGRESS_BAR_DIR_RADIAL_CW                   (4) // Clockwise radial
-#define CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW                  (5) // Counter-clockwise radial
+#define CLIENT_PROGRESS_BAR_DIR_RADIAL_CW                   (4)
+#define CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW                  (5)
+
+// Progress Bar Label Alignments
+#define CLIENT_PROGRESS_BAR_ALIGN_CENTER                    (0)
+#define CLIENT_PROGRESS_BAR_ALIGN_LEFT                      (1)
+#define CLIENT_PROGRESS_BAR_ALIGN_RIGHT                     (2)
 
 //! @brief Progress bar feature flags
-//! Bits 3..4 and 0..2 are reserved: the client rejects any bit it doesn't implement.
-#define CLIENT_PROGRESS_BAR_FLAG_GRADIENT                   (1 << 0) // reserved
-#define CLIENT_PROGRESS_BAR_FLAG_LABEL                      (1 << 1) // reserved
-#define CLIENT_PROGRESS_BAR_FLAG_RADIAL                     (1 << 2) // reserved
-#define CLIENT_PROGRESS_BAR_FLAG_AUTOFILL                   (1 << 3) // reserved
-#define CLIENT_PROGRESS_BAR_FLAG_BLINK                      (1 << 4) // reserved
+#define CLIENT_PROGRESS_BAR_FLAG_GRADIENT                   (1 << 0)
+#define CLIENT_PROGRESS_BAR_FLAG_LABEL                      (1 << 1)
+#define CLIENT_PROGRESS_BAR_FLAG_RADIAL                     (1 << 2)
+#define CLIENT_PROGRESS_BAR_FLAG_AUTOFILL                   (1 << 3)
+#define CLIENT_PROGRESS_BAR_FLAG_BLINK                      (1 << 4)
 #define CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE               (1 << 5)
 #define CLIENT_PROGRESS_BAR_FLAG_LERP                       (1 << 6)
 
-//! @brief Supported progress bar flags (client rejects any other bit)
-//! Use: CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE | CLIENT_PROGRESS_BAR_FLAG_LERP
-#define CLIENT_PROGRESS_BAR_FLAGS_SUPPORTED                 (CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE | CLIENT_PROGRESS_BAR_FLAG_LERP)
+//! @brief All supported progress bar flags
+#define CLIENT_PROGRESS_BAR_FLAGS_SUPPORTED                 (CLIENT_PROGRESS_BAR_FLAG_GRADIENT | CLIENT_PROGRESS_BAR_FLAG_LABEL | CLIENT_PROGRESS_BAR_FLAG_RADIAL | CLIENT_PROGRESS_BAR_FLAG_AUTOFILL | CLIENT_PROGRESS_BAR_FLAG_BLINK | CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE | CLIENT_PROGRESS_BAR_FLAG_LERP)
 
 // Traffic Light Color States (matches GTA:SA eTrafficLightsState)
 #define TRAFFIC_LIGHT_GREEN                           (0)
@@ -3799,20 +3809,26 @@ stock EXTGAME::ResolveTrafficLightDirection(Float:headingDeg) {
 stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Float:height,
     colour = 0xE74C3CFF, Float:maxValue = 100.0, Float:minValue = 0.0, direction = CLIENT_PROGRESS_BAR_DIR_RIGHT,
     backgroundColour = 0x00000080, borderColour = 0x000000FF, Float:borderSize = 1.0,
-    Float:value = 0.0, bool:visible = true, flags = 0) {
+    Float:value = 0.0, bool:visible = true, flags = 0, const label[] = "") {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
     if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
     if (x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 ||
-        x + width > 640.0 || y + height > 448.0 || maxValue <= 0.0 ||
+        x + width > 640.0 || y + height > 448.0 ||
         direction < CLIENT_PROGRESS_BAR_DIR_RIGHT ||
-        direction > CLIENT_PROGRESS_BAR_DIR_DOWN) return 0;
+        direction > CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) return 0;
     if (borderSize < 0.0 || borderSize > 8.0) return 0;
     if (flags & ~CLIENT_PROGRESS_BAR_FLAGS_SUPPORTED) return 0;
+    if (strlen(label) > 63) return 0;
 
-    // Without CUSTOM_RANGE the range is 0..maxValue; with it, minValue..maxValue (may be negative).
     new Float:rangeMin = 0.0;
     if (flags & CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE) rangeMin = minValue;
     if (maxValue <= rangeMin) return 0;
+
+    new effectiveFlags = flags;
+    if (strlen(label) > 0) effectiveFlags |= CLIENT_PROGRESS_BAR_FLAG_LABEL;
+    if (direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CW || direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) {
+        effectiveFlags |= CLIENT_PROGRESS_BAR_FLAG_RADIAL;
+    }
 
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
@@ -3833,8 +3849,9 @@ stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Fl
         PR_UINT32, borderColour,
         PR_FLOAT, borderSize,
         PR_UINT8, visible ? 1 : 0,
-        PR_UINT8, flags
+        PR_UINT8, effectiveFlags
     );
+    _BS_WriteCJString(bs, label);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
@@ -3842,6 +3859,7 @@ stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Fl
 
 /**
  * Sets the current value; the client clamps it to [minValue, maxValue].
+ * Supports optional label text update in the same packet.
  */
 stock SetClientProgressBarValue(playerid, barid, Float:value, const label[] = "") {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
@@ -3903,6 +3921,175 @@ stock DestroyClientProgressBar(playerid, barid) {
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR,
         PR_UINT8, barid
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Configures text label rendering on a progress bar.
+ * Supports tokens: {val}, {max}, {min}, {pct}. Pass "" to disable label rendering.
+ */
+stock SetClientProgressBarLabel(playerid, barid, const label[], colour = 0xFFFFFFFF,
+    Float:scale = 0.0, align = CLIENT_PROGRESS_BAR_ALIGN_CENTER) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+    if (strlen(label) > 63 || scale < 0.0 || align < CLIENT_PROGRESS_BAR_ALIGN_CENTER || align > CLIENT_PROGRESS_BAR_ALIGN_RIGHT) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL,
+        PR_UINT8, barid,
+        PR_UINT32, colour,
+        PR_FLOAT, scale,
+        PR_UINT8, align
+    );
+    _BS_WriteCJString(bs, label);
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Configures a two-color gradient fill (0xRRGGBBAA) on a progress bar.
+ */
+stock SetClientProgressBarGradient(playerid, barid, startColour, endColour, bool:enable = true) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT,
+        PR_UINT8, barid,
+        PR_UINT8, enable ? 1 : 0,
+        PR_UINT32, startColour,
+        PR_UINT32, endColour
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Configures circular/radial ring rendering on a progress bar.
+ * thickness = 0.0 uses 30% of radius; thickness >= radius renders a solid pie.
+ */
+stock SetClientProgressBarRadial(playerid, barid, bool:enable = true, bool:clockwise = true,
+    Float:thickness = 0.0, Float:startAngleDeg = -90.0) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS || thickness < 0.0) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL,
+        PR_UINT8, barid,
+        PR_UINT8, enable ? 1 : 0,
+        PR_UINT8, clockwise ? 1 : 0,
+        PR_FLOAT, thickness,
+        PR_FLOAT, startAngleDeg
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Configures automatic client-side progress fill/drain (ratePerSecond in units/sec).
+ */
+stock SetClientProgressBarAutoFill(playerid, barid, Float:ratePerSecond, bool:loop = false, bool:enable = true) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL,
+        PR_UINT8, barid,
+        PR_UINT8, enable ? 1 : 0,
+        PR_UINT8, loop ? 1 : 0,
+        PR_FLOAT, ratePerSecond
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Configures blinking on a progress bar.
+ * When threshold >= 0.0, blinks only when value <= threshold; threshold < 0.0 blinks continuously.
+ */
+stock SetClientProgressBarBlink(playerid, barid, Float:intervalSeconds = 0.5, Float:threshold = -1.0, bool:enable = true) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS || intervalSeconds <= 0.0) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK,
+        PR_UINT8, barid,
+        PR_UINT8, enable ? 1 : 0,
+        PR_FLOAT, intervalSeconds,
+        PR_FLOAT, threshold
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Moves and resizes an existing progress bar without resetting animation state.
+ */
+stock SetClientProgressBarPos(playerid, barid, Float:x, Float:y, Float:width, Float:height) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+    if (x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 || x + width > 640.0 || y + height > 448.0) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS,
+        PR_UINT8, barid,
+        PR_FLOAT, x,
+        PR_FLOAT, y,
+        PR_FLOAT, width,
+        PR_FLOAT, height
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+/**
+ * Updates direction, colors, border size, and flags on an existing progress bar.
+ */
+stock SetClientProgressBarStyle(playerid, barid, direction, colour, backgroundColour, borderColour, Float:borderSize, flags) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+    if (direction < CLIENT_PROGRESS_BAR_DIR_RIGHT || direction > CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) return 0;
+    if (borderSize < 0.0 || borderSize > 8.0 || (flags & ~CLIENT_PROGRESS_BAR_FLAGS_SUPPORTED) != 0) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE,
+        PR_UINT8, barid,
+        PR_UINT8, direction,
+        PR_UINT32, colour,
+        PR_UINT32, backgroundColour,
+        PR_UINT32, borderColour,
+        PR_FLOAT, borderSize,
+        PR_UINT8, flags
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
