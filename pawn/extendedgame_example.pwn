@@ -315,6 +315,7 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
             CLIENT_PROGRESS_BAR_FLAG_BLINK | CLIENT_PROGRESS_BAR_FLAG_LABEL,
             "LOW FUEL ({val}/{max})");
         SetClientProgressBarBlink(playerid, 3, 0.5, 25.0, true);
+        SetClientProgressBarLabelStyle(playerid, 3, 0xFFFFFFFF, 0.34, CLIENT_PROGRESS_BAR_ALIGN_CENTER);
 
         SendClientMessage(playerid, 0x00FFCCFF, "[ExtendedGame] Spawned gradient, radial, auto-fill, label, and blink progress bar demos!");
         return 1;

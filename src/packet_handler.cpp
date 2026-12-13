@@ -508,7 +508,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR: {
+	case EXTENDEDGAME_ACTION_PBAR_CREATE: {
 		uint8_t barId = 0;
 		uint8_t barVisible = 0;
 		uint8_t flags = 0;
@@ -542,7 +542,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE: {
+	case EXTENDEDGAME_ACTION_PBAR_VALUE: {
 		uint8_t barId = 0;
 		float value = 0.0f;
 		std::string label;
@@ -560,7 +560,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE: {
+	case EXTENDEDGAME_ACTION_PBAR_SHOW: {
 		uint8_t barId = 0;
 		uint8_t visible = 0;
 		if (!(bs.Read(barId) && bs.Read(visible))) {
@@ -573,7 +573,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR: {
+	case EXTENDEDGAME_ACTION_PBAR_DELETE: {
 		uint8_t barId = 0;
 		if (bs.Read(barId) && !ClientProgressBars::Destroy(barId)) {
 			ClientLog(LogLevel::Warning, std::format("Could not destroy client progress bar: id={}", barId));
@@ -581,7 +581,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL: {
+	case EXTENDEDGAME_ACTION_PBAR_LABEL: {
 		uint8_t barId = 0;
 		uint32_t color = 0xFFFFFFFF;
 		float scale = 0.0f;
@@ -597,7 +597,65 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT: {
+	case EXTENDEDGAME_ACTION_PBAR_GET: {
+		uint8_t barId = 0;
+		if (!bs.Read(barId)) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar style request packet");
+			break;
+		}
+		ClientProgressBars::BarConfig cfg {};
+		float displayValue = 0.0f;
+		const bool valid = ClientProgressBars::GetConfig(barId, cfg, &displayValue);
+
+		RakNet::BitStream reply;
+		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_PACKET_ID));
+		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_ACTION_PBAR_RESP));
+		reply.Write(barId);
+		reply.Write(static_cast<uint8_t>(valid ? 1 : 0));
+		reply.Write(static_cast<uint8_t>(cfg.visible ? 1 : 0));
+		reply.Write(cfg.direction);
+		reply.Write(cfg.fillColor);
+		reply.Write(cfg.fillColorEnd);
+		reply.Write(cfg.backgroundColor);
+		reply.Write(cfg.borderColor);
+		reply.Write(cfg.borderSize);
+		reply.Write(cfg.flags);
+		reply.Write(cfg.labelColor);
+		reply.Write(cfg.labelScale);
+		reply.Write(cfg.labelAlign);
+		reply.Write(cfg.x);
+		reply.Write(cfg.y);
+		reply.Write(cfg.width);
+		reply.Write(cfg.height);
+		reply.Write(cfg.value);
+		reply.Write(displayValue);
+		reply.Write(cfg.maxValue);
+		reply.Write(cfg.minValue);
+		const uint8_t labelLen = static_cast<uint8_t>(std::min<size_t>(cfg.label.size(), 63));
+		reply.Write(labelLen);
+		if (labelLen > 0) {
+			reply.Write(cfg.label.data(), labelLen);
+		}
+		rakhook::send(&reply, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_PBAR_LSTYLE: {
+		uint8_t barId = 0;
+		uint32_t color = 0xFFFFFFFF;
+		float scale = 0.0f;
+		uint8_t align = 0;
+		if (!(bs.Read(barId) && bs.Read(color) && bs.Read(scale) && bs.Read(align))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar label style packet");
+			break;
+		}
+		if (!ClientProgressBars::SetLabelStyle(barId, color, scale, align)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar label style update: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_PBAR_GRAD: {
 		uint8_t barId = 0;
 		uint8_t enable = 0;
 		uint32_t startColor = 0;
@@ -612,7 +670,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL: {
+	case EXTENDEDGAME_ACTION_PBAR_RADIAL: {
 		uint8_t barId = 0;
 		uint8_t enable = 0;
 		uint8_t clockwise = 1;
@@ -628,7 +686,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL: {
+	case EXTENDEDGAME_ACTION_PBAR_AUTO: {
 		uint8_t barId = 0;
 		uint8_t enable = 0;
 		uint8_t loop = 0;
@@ -643,7 +701,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK: {
+	case EXTENDEDGAME_ACTION_PBAR_BLINK: {
 		uint8_t barId = 0;
 		uint8_t enable = 0;
 		float intervalSec = 0.5f;
@@ -658,7 +716,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS: {
+	case EXTENDEDGAME_ACTION_PBAR_POS: {
 		uint8_t barId = 0;
 		float x = 0.0f;
 		float y = 0.0f;
@@ -674,7 +732,7 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE: {
+	case EXTENDEDGAME_ACTION_PBAR_STYLE: {
 		uint8_t barId = 0;
 		uint8_t direction = 0;
 		uint32_t fillColor = 0;

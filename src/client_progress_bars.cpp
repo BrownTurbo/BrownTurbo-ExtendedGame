@@ -301,45 +301,91 @@ namespace {
 		const float y = bar.y * scaleY;
 		const float width = bar.width * scaleX;
 		const float height = bar.height * scaleY;
+		const bool isRadial = (bar.flags & FLAG_RADIAL) != 0;
 
-		const float autoScaleH = std::clamp((bar.height * 0.055f), 0.25f, 1.2f);
+		float maxTextWidth = 1.0f;
+		float autoScaleH = 0.32f;
+
+		if (isRadial) {
+			const float outerRx = width * 0.5f;
+			const float outerRy = height * 0.5f;
+			const float borderX = std::min(bar.borderSize * scaleX, outerRx * 0.45f);
+			const float borderY = std::min(bar.borderSize * scaleY, outerRy * 0.45f);
+			const float trackOuterRx = std::max(0.0f, outerRx - borderX);
+			const float trackOuterRy = std::max(0.0f, outerRy - borderY);
+			const float thicknessX = std::clamp(
+				(bar.radialThickness > 0.0f) ? (bar.radialThickness * scaleX) : (trackOuterRx * 0.30f),
+				1.0f, std::max(1.0f, trackOuterRx));
+			const float thicknessY = std::clamp(
+				(bar.radialThickness > 0.0f) ? (bar.radialThickness * scaleY) : (trackOuterRy * 0.30f),
+				1.0f, std::max(1.0f, trackOuterRy));
+			const float innerRx = std::max(0.0f, trackOuterRx - thicknessX);
+			const float innerRy = std::max(0.0f, trackOuterRy - thicknessY);
+
+			const bool hasInnerHole = (innerRx > 4.0f * scaleX && innerRy > 4.0f * scaleY);
+			const float availRx = hasInnerHole ? innerRx : trackOuterRx;
+			const float availRy = hasInnerHole ? innerRy : trackOuterRy;
+
+			maxTextWidth = std::max(1.0f, availRx * 1.50f);
+			const float availHeightUnits = (availRy * 2.0f) / std::max(0.001f, scaleY);
+			autoScaleH = std::clamp(availHeightUnits * 0.017f, 0.22f, 0.65f);
+		} else {
+			const float padX = std::max(3.0f * scaleX, (bar.borderSize + 2.0f) * scaleX);
+			maxTextWidth = std::max(1.0f, width - 2.0f * padX);
+			const float innerHeightUnits = std::max(1.0f, bar.height - 2.0f * bar.borderSize);
+			autoScaleH = std::clamp(innerHeightUnits * 0.030f, 0.30f, 0.75f);
+		}
+
 		const float baseScale = (bar.labelScale > 0.0f) ? bar.labelScale : autoScaleH;
-		const float fontW = baseScale * 0.48f * scaleX;
-		const float fontH = baseScale * scaleY;
+		float fontW = baseScale * 0.48f * scaleX;
+		float fontH = baseScale * scaleY;
 
 		CFont::SetBackground(false, false);
-		CFont::SetScale(fontW, fontH);
+		CFont::SetProportional(true);
 		CFont::SetJustify(false);
 		CFont::SetFontStyle(FONT_SUBTITLES);
-		CFont::SetProportional(true);
 		CFont::SetEdge(1);
+		CFont::SetDropShadowPosition(0);
+		CFont::SetScale(fontW, fontH);
+
+		char* mutableText = const_cast<char*>(text.c_str());
+		const float measuredWidth = CFont::GetStringWidth(mutableText, true, false);
+		if (measuredWidth > maxTextWidth && measuredWidth > 0.0f) {
+			const float fitRatio = std::clamp(maxTextWidth / measuredWidth, 0.45f, 1.0f);
+			fontW *= fitRatio;
+			fontH *= (0.5f + 0.5f * fitRatio);
+			CFont::SetScale(fontW, fontH);
+		}
 
 		const uint8_t alpha = static_cast<uint8_t>(bar.labelColor & 0xFF);
 		CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
 		CFont::SetColor(ToColor(bar.labelColor));
 
-		const float glyphPixelHeight = fontH * 14.0f;
-		const float textY = y + std::max(0.0f, (height - glyphPixelHeight) * 0.5f);
-		float textX = x + width * 0.5f;
+		// Center visible glyph ink vertically inside the bar bounds.
+		const float lineHeight = fontH * 22.0f;
+		const float boxCenterX = x + width * 0.5f;
+		const float boxCenterY = y + height * 0.5f;
+		const float textY = boxCenterY - lineHeight * 0.5f;
+		const float padX = std::max(3.0f * scaleX, (bar.borderSize + 2.0f) * scaleX);
 
-		if (bar.labelAlign == ALIGN_LEFT) {
+		float textX = boxCenterX;
+		if (!isRadial && bar.labelAlign == ALIGN_LEFT) {
 			CFont::SetOrientation(::ALIGN_LEFT);
-			CFont::SetWrapx(x + width);
-			textX = x + 3.0f * scaleX;
-		} else if (bar.labelAlign == ALIGN_RIGHT) {
+			CFont::SetWrapx(std::max(x + padX + 1.0f, x + width - padX));
+			textX = x + padX;
+		} else if (!isRadial && bar.labelAlign == ALIGN_RIGHT) {
 			CFont::SetOrientation(::ALIGN_RIGHT);
-			CFont::SetWrapx(x + width);
-			textX = x + width - 3.0f * scaleX;
+			CFont::SetRightJustifyWrap(x + padX);
+			textX = x + width - padX;
 		} else {
 			CFont::SetOrientation(::ALIGN_CENTER);
-			CFont::SetCentreSize(std::max(width, 64.0f * scaleX));
-			textX = x + width * 0.5f;
+			CFont::SetCentreSize(std::max(maxTextWidth, 64.0f * scaleX));
+			textX = boxCenterX;
 		}
 
-		CFont::PrintString(textX, textY, const_cast<char*>(text.c_str()));
+		CFont::PrintString(textX, textY, mutableText);
 		return true;
 	}
-
 	void DrawBar(const BarState& bar, float scaleX, float scaleY)
 	{
 		if (!IsBlinkVisible(bar)) {
@@ -625,6 +671,23 @@ bool SetLabelText(uint8_t barId, const std::string& label)
 	return true;
 }
 
+bool SetLabelStyle(uint8_t barId, uint32_t color, float scale, uint8_t align)
+{
+	if (barId >= g_Bars.size() || !std::isfinite(scale) || scale < 0.0f || align > ALIGN_RIGHT) {
+		return false;
+	}
+
+	const std::lock_guard<std::mutex> lock(g_BarsMutex);
+	BarState& bar = g_Bars[barId];
+	if (!bar.active) {
+		return false;
+	}
+	bar.labelColor = color;
+	bar.labelScale = scale;
+	bar.labelAlign = align;
+	return true;
+}
+
 bool SetGradient(uint8_t barId, bool enable, uint32_t startColor, uint32_t endColor)
 {
 	if (barId >= g_Bars.size()) {
@@ -764,6 +827,24 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 	const float rangeMin = RangeMin(bar);
 	bar.value = std::clamp(bar.value, rangeMin, bar.maxValue);
 	bar.displayValue = std::clamp(bar.displayValue, rangeMin, bar.maxValue);
+	return true;
+}
+
+bool GetConfig(uint8_t barId, BarConfig& outConfig, float* outDisplayValue)
+{
+	if (barId >= g_Bars.size()) {
+		return false;
+	}
+
+	const std::lock_guard<std::mutex> lock(g_BarsMutex);
+	const BarState& bar = g_Bars[barId];
+	if (!bar.active) {
+		return false;
+	}
+	outConfig = static_cast<const BarConfig&>(bar);
+	if (outDisplayValue) {
+		*outDisplayValue = bar.displayValue;
+	}
 	return true;
 }
 

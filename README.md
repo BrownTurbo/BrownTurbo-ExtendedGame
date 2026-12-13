@@ -340,7 +340,7 @@ Toggles high-speed motion blur for vehicles (which was disabled in SA-MP) and se
 | `enable` | `uint8_t` | `1` = Enable speed motion blur, `0` = Disable |
 | `intensity` | `uint8_t` | Blur alpha intensity (0..255, default: `36`) |
 
-#### 76. `EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR` (0x4C)
+#### 76. `EXTENDEDGAME_ACTION_PBAR_CREATE` (0x4C)
 Creates or replaces a client-rendered progress bar for the receiving player. Coordinates use a 640x448 screen space; colors use `0xRRGGBBAA`.
 | Field | Type | Description |
 |---|---|---|
@@ -352,13 +352,13 @@ Creates or replaces a client-rendered progress bar for the receiving player. Coo
 | `borderSize` | `float` | Border thickness (`0..8`) |
 | `visible` | `uint8_t` | `1` = show, `0` = hidden |
 
-#### 77. `EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE` (0x4D)
+#### 77. `EXTENDEDGAME_ACTION_PBAR_VALUE` (0x4D)
 Sets the bar value; the client clamps it to `0..maxValue`.
 
-#### 78. `EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE` (0x4E)
+#### 78. `EXTENDEDGAME_ACTION_PBAR_SHOW` (0x4E)
 Shows or hides an existing bar.
 
-#### 79. `EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR` (0x4F)
+#### 79. `EXTENDEDGAME_ACTION_PBAR_DELETE` (0x4F)
 Removes the bar and releases its client-local slot.
 
 #### 80. `EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM` (0x50)

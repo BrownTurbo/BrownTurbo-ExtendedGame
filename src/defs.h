@@ -132,10 +132,10 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP = 75, // (Client -> Server) uint16_t requestId, uint8_t dir, uint8_t state, uint8_t allowed, uint8_t overridden, uint8_t valid
 
 	// Actions 76..79: Client-rendered progress bars
-	EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR = 76, // uint8_t id, float x/y/width/height/value/max, uint8_t direction, uint32_t fill/background/border colors, float borderSize, uint8_t visible
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE = 77, // uint8_t id, float value
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE = 78, // uint8_t id, uint8_t visible
-	EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR = 79, // uint8_t id
+	EXTENDEDGAME_ACTION_PBAR_CREATE = 76, // uint8_t id, float x/y/width/height/value/max, uint8_t direction, uint32_t fill/background/border colors, float borderSize, uint8_t visible
+	EXTENDEDGAME_ACTION_PBAR_VALUE = 77, // uint8_t id, float value
+	EXTENDEDGAME_ACTION_PBAR_SHOW = 78, // uint8_t id, uint8_t visible
+	EXTENDEDGAME_ACTION_PBAR_DELETE = 79, // uint8_t id
 
 	// Actions 80..85: Client-side direct audio streaming
 	EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM = 80, // uint8_t flags, float volume/x/y/z/distance, string8 URL
@@ -155,13 +155,16 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE = 94, // uint8_t streamId
 
 	// Actions 95..101: Extended client progress bar features & live editor updates
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL = 95, // uint8_t id, uint32_t color, float scale, uint8_t align, string8 label
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT = 96, // uint8_t id, uint8_t enable, uint32_t startColor, uint32_t endColor
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL = 97, // uint8_t id, uint8_t enable, uint8_t clockwise, float thickness, float startAngleDeg
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL = 98, // uint8_t id, uint8_t enable, uint8_t loop, float ratePerSecond
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK = 99, // uint8_t id, uint8_t enable, float intervalSeconds, float threshold
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS = 100, // uint8_t id, float x, float y, float width, float height
-	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE = 101, // uint8_t id, uint8_t direction, uint32_t fillColor, uint32_t bgColor, uint32_t borderColor, float borderSize, uint8_t flags
+	EXTENDEDGAME_ACTION_PBAR_LABEL = 95, // uint8_t id, uint32_t color, float scale, uint8_t align, string8 label
+	EXTENDEDGAME_ACTION_PBAR_GRAD = 96, // uint8_t id, uint8_t enable, uint32_t startColor, uint32_t endColor
+	EXTENDEDGAME_ACTION_PBAR_RADIAL = 97, // uint8_t id, uint8_t enable, uint8_t clockwise, float thickness, float startAngleDeg
+	EXTENDEDGAME_ACTION_PBAR_AUTO = 98, // uint8_t id, uint8_t enable, uint8_t loop, float ratePerSecond
+	EXTENDEDGAME_ACTION_PBAR_BLINK = 99, // uint8_t id, uint8_t enable, float intervalSeconds, float threshold
+	EXTENDEDGAME_ACTION_PBAR_POS = 100, // uint8_t id, float x, float y, float width, float height
+	EXTENDEDGAME_ACTION_PBAR_STYLE = 101, // uint8_t id, uint8_t direction, uint32_t fillColor, uint32_t bgColor, uint32_t borderColor, float borderSize, uint8_t flags
+	EXTENDEDGAME_ACTION_PBAR_LSTYLE = 102, // uint8_t id, uint32_t color, float scale, uint8_t align
+	EXTENDEDGAME_ACTION_PBAR_GET = 103, // (Server -> Client) uint8_t id
+	EXTENDEDGAME_ACTION_PBAR_RESP = 104, // (Client -> Server) uint8_t id, uint8_t valid, ...
 };
 
 // Road Side Status

@@ -83,12 +83,14 @@ bool SetVisible(uint8_t barId, bool visible);
 bool Destroy(uint8_t barId);
 bool SetLabel(uint8_t barId, const std::string& label, uint32_t color, float scale, uint8_t align);
 bool SetLabelText(uint8_t barId, const std::string& label);
+bool SetLabelStyle(uint8_t barId, uint32_t color, float scale, uint8_t align);
 bool SetGradient(uint8_t barId, bool enable, uint32_t startColor, uint32_t endColor);
 bool SetRadial(uint8_t barId, bool enable, bool clockwise, float thickness, float startAngleDeg);
 bool SetAutoFill(uint8_t barId, bool enable, bool loop, float ratePerSecond);
 bool SetBlink(uint8_t barId, bool enable, float intervalSeconds, float threshold);
 bool SetPosition(uint8_t barId, float x, float y, float width, float height);
 bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgColor, uint32_t borderColor, float borderSize, uint8_t flags);
+bool GetConfig(uint8_t barId, BarConfig& outConfig, float* outDisplayValue = nullptr);
 void ClearAll();
 
 }

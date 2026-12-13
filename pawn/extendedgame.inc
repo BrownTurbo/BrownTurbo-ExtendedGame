@@ -131,10 +131,10 @@
 #define EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP    (75)
 
 // Client-rendered progress bars (64 local bar slots per player)
-#define EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR       (76)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE   (77)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE (78)
-#define EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR     (79)
+#define EXTENDEDGAME_ACTION_PBAR_CREATE       (76)
+#define EXTENDEDGAME_ACTION_PBAR_VALUE   (77)
+#define EXTENDEDGAME_ACTION_PBAR_SHOW (78)
+#define EXTENDEDGAME_ACTION_PBAR_DELETE     (79)
 #define EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM         (80)
 #define EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM         (81)
 #define EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM        (82)
@@ -150,13 +150,16 @@
 #define EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM         (92)
 #define EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM        (93)
 #define EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE  (94)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL    (95)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT (96)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL   (97)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL (98)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK    (99)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS      (100)
-#define EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE    (101)
+#define EXTENDEDGAME_ACTION_PBAR_LABEL    (95)
+#define EXTENDEDGAME_ACTION_PBAR_GRAD (96)
+#define EXTENDEDGAME_ACTION_PBAR_RADIAL   (97)
+#define EXTENDEDGAME_ACTION_PBAR_AUTO (98)
+#define EXTENDEDGAME_ACTION_PBAR_BLINK    (99)
+#define EXTENDEDGAME_ACTION_PBAR_POS      (100)
+#define EXTENDEDGAME_ACTION_PBAR_STYLE    (101)
+#define EXTENDEDGAME_ACTION_PBAR_LSTYLE (102)
+#define EXTENDEDGAME_ACTION_PBAR_GET (103)
+#define EXTENDEDGAME_ACTION_PBAR_RESP (104)
 #define MAX_CLIENT_AUDIO_STREAM_URL_LENGTH                  (255)
 #define MAX_CLIENT_AUDIO_STREAMS                            (16)
 #define CLIENT_AUDIO_STREAM_FLAG_LOOP                       (1)
@@ -768,7 +771,7 @@ stock SetPlayerSkinSafe(playerid, skinid, fallback_skinid = 299) {
  * Internal helper to write an 8-bit length-prefixed ASCII string to BitStream
  * Works across all versions of Pawn.RakNet
  */
-static stock _BS_WriteCJString(BitStream:bs, const string[]) {
+static stock _BS_WriteString(BitStream:bs, const string[]) {
     #if defined BS_WriteString8
         BS_WriteString8(bs, string);
     #elseif defined PR_STRING8
@@ -844,8 +847,8 @@ static stock _SendRawCJClothesPacket(recipient, targetid, slot, const texture[],
         PR_UINT8, CJ_ACTION_SET_CLOTHES,
         PR_UINT8, slot
     );
-    _BS_WriteCJString(bs, texture);
-    _BS_WriteCJString(bs, model);
+    _BS_WriteString(bs, texture);
+    _BS_WriteString(bs, model);
     BS_WriteValue(bs, PR_UINT8, rebuild ? 1 : 0);
 
     if (recipient == -1) {
@@ -873,8 +876,8 @@ static stock _SendRawCJOutfitPacket(recipient, targetid, Float:fat, Float:muscle
     );
     for (new i = 0; i < count; i++) {
         BS_WriteValue(bs, PR_UINT8, slots[i]);
-        _BS_WriteCJString(bs, textures[i]);
-        _BS_WriteCJString(bs, models[i]);
+        _BS_WriteString(bs, textures[i]);
+        _BS_WriteString(bs, models[i]);
     }
 
     if (recipient == -1) {
@@ -2978,6 +2981,7 @@ public OnPlayerDisconnect(playerid, reason) {
     ResetPlayerCJData(playerid);
     EXTGAME::ResetPlayerTrafficLightCache(playerid);
     EXTGAME::PlayerHasPlugin[playerid] = false;
+    EXTGAME::ResetClientPBars(playerid);
     EXTGAME::PlayerPluginVersion[playerid] = 0;
     EXTGAME::PlayerPluginChecked[playerid] = false;
 
@@ -3086,7 +3090,77 @@ public OnIncomingPacket(playerid, packetid, BitStream:bs) {
                 PR_UINT16, version,
                 PR_UINT32, challenge
             );
-            if (magic == EXTENDEDGAME_HANDSHAKE_MAGIC) {
+            if ((magic & 0xFF) == EXTENDEDGAME_ACTION_PBAR_RESP && magic != EXTENDEDGAME_HANDSHAKE_MAGIC) {
+                new barid, validByte, visibleByte, direction, colour, fillColourEnd, bgColour, borderColour, Float:borderSize, flags;
+                new labelColour, Float:labelScale, labelAlign, Float:x, Float:y, Float:width, Float:height;
+                new Float:value, Float:displayValue, Float:maxValue, Float:minValue, labelLen, label[64];
+                BS_ResetReadPointer(bs);
+                BS_IgnoreBits(bs, 16);
+                if (BS_ReadValue(bs,
+                    PR_UINT8, barid,
+                    PR_UINT8, validByte,
+                    PR_UINT8, visibleByte,
+                    PR_UINT8, direction,
+                    PR_UINT32, colour,
+                    PR_UINT32, fillColourEnd,
+                    PR_UINT32, bgColour,
+                    PR_UINT32, borderColour,
+                    PR_FLOAT, borderSize,
+                    PR_UINT8, flags,
+                    PR_UINT32, labelColour,
+                    PR_FLOAT, labelScale,
+                    PR_UINT8, labelAlign,
+                    PR_FLOAT, x,
+                    PR_FLOAT, y,
+                    PR_FLOAT, width,
+                    PR_FLOAT, height,
+                    PR_FLOAT, value,
+                    PR_FLOAT, displayValue,
+                    PR_FLOAT, maxValue,
+                    PR_FLOAT, minValue,
+                    PR_UINT8, labelLen
+                )) {
+                    if (labelLen > 63) labelLen = 63;
+                    for (new c = 0; c < labelLen; c++) {
+                        new ch;
+                        BS_ReadValue(bs, PR_UINT8, ch);
+                        label[c] = ch;
+                    }
+                    label[labelLen] = EOS;
+                    if (barid >= 0 && barid < MAX_CLIENT_PROGRESS_BARS) {
+                        EXTGAME::ClientPBar[playerid][barid][ePBarActive] = (validByte != 0);
+                        if (validByte != 0) {
+                            EXTGAME::ClientPBar[playerid][barid][ePBarVisible] = (visibleByte != 0);
+                            EXTGAME::ClientPBar[playerid][barid][ePBarDirection] = direction;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarColour] = colour;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarFillColourEnd] = fillColourEnd;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarBgColour] = bgColour;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarBorderColour] = borderColour;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarBorderSize] = borderSize;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] = flags;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarLabelColour] = labelColour;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarLabelScale] = labelScale;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarLabelAlign] = labelAlign;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarX] = x;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarY] = y;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarWidth] = width;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarHeight] = height;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarValue] = value;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarMaxValue] = maxValue;
+                            EXTGAME::ClientPBar[playerid][barid][ePBarMinValue] = minValue;
+                            EXTGAME::ClientPBarLabel[playerid][barid][0] = EOS;
+                            strcat(EXTGAME::ClientPBarLabel[playerid][barid], label, 64);
+                        }
+                    }
+                    if (funcidx("OnPlayerClientProgressBarStyle") != -1) {
+                        CallLocalFunction("OnPlayerClientProgressBarStyle", "iiiiiiiiiifiiiffffffffis",
+                            playerid, barid, validByte != 0, visibleByte != 0, direction, colour, fillColourEnd,
+                            bgColour, borderColour, borderSize, flags, labelColour, labelScale, labelAlign,
+                            x, y, width, height, value, displayValue, maxValue, minValue, label);
+                    }
+                }
+                return 0;
+            } else if (magic == EXTENDEDGAME_HANDSHAKE_MAGIC) {
                 new bool:wasInstalled = EXTGAME::PlayerHasPlugin[playerid];
                 EXTGAME::PlayerHasPlugin[playerid] = true;
                 EXTGAME::PlayerPluginVersion[playerid] = version;
@@ -3288,6 +3362,7 @@ public EXTG_OnPlayerPluginTimeout(playerid) {
     if (IsPlayerConnected(playerid) && !EXTGAME::PlayerPluginChecked[playerid]) {
         EXTGAME::PlayerPluginChecked[playerid] = true;
         EXTGAME::PlayerHasPlugin[playerid] = false;
+        EXTGAME::ResetClientPBars(playerid);
         CallLocalFunction("OnPlayerExtendedGameCheck", "iii", playerid, false, 0);
     }
     return 1;
@@ -3297,6 +3372,7 @@ static stock _InitPlayerExtendedGame(playerid) {
     ResetPlayerCJData(playerid);
     EXTGAME::ResetPlayerTrafficLightCache(playerid);
     EXTGAME::PlayerHasPlugin[playerid] = false;
+    EXTGAME::ResetClientPBars(playerid);
     EXTGAME::PlayerPluginVersion[playerid] = 0;
     EXTGAME::PlayerPluginChecked[playerid] = false;
 
@@ -3799,6 +3875,47 @@ stock EXTGAME::ResolveTrafficLightDirection(Float:headingDeg) {
  * =============================================================================
  */
 
+enum E_EXTGAME_PBAR_INFO {
+    bool:ePBarActive,
+    bool:ePBarVisible,
+    Float:ePBarX,
+    Float:ePBarY,
+    Float:ePBarWidth,
+    Float:ePBarHeight,
+    Float:ePBarValue,
+    Float:ePBarMaxValue,
+    Float:ePBarMinValue,
+    ePBarDirection,
+    ePBarColour,
+    ePBarFillColourEnd,
+    ePBarBgColour,
+    ePBarBorderColour,
+    Float:ePBarBorderSize,
+    ePBarFlags,
+    ePBarLabelColour,
+    Float:ePBarLabelScale,
+    ePBarLabelAlign,
+    Float:ePBarRadialThickness,
+    Float:ePBarRadialStartAngle,
+    bool:ePBarRadialClockwise,
+    Float:ePBarAutoFillRate,
+    bool:ePBarAutoFillLoop,
+    Float:ePBarBlinkInterval,
+    Float:ePBarBlinkThreshold
+};
+
+static stock EXTGAME::ClientPBar[MAX_PLAYERS][MAX_CLIENT_PROGRESS_BARS][E_EXTGAME_PBAR_INFO];
+static stock EXTGAME::ClientPBarLabel[MAX_PLAYERS][MAX_CLIENT_PROGRESS_BARS][64];
+
+static stock EXTGAME::ResetClientPBars(playerid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS) return;
+    for (new i = 0; i < MAX_CLIENT_PROGRESS_BARS; i++) {
+        EXTGAME::ClientPBar[playerid][i][ePBarActive] = false;
+        EXTGAME::ClientPBar[playerid][i][ePBarVisible] = false;
+        EXTGAME::ClientPBarLabel[playerid][i][0] = EOS;
+    }
+}
+
 /**
  * Creates or replaces a client-rendered progress bar for the specified player.
  *
@@ -3834,7 +3951,7 @@ stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Fl
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_CREATE,
         PR_UINT8, barid,
         PR_FLOAT, x,
         PR_FLOAT, y,
@@ -3851,9 +3968,41 @@ stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Fl
         PR_UINT8, visible ? 1 : 0,
         PR_UINT8, effectiveFlags
     );
-    _BS_WriteCJString(bs, label);
+    _BS_WriteString(bs, label);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+
+    new Float:clampedVal = value;
+    if (clampedVal < rangeMin) clampedVal = rangeMin;
+    if (clampedVal > maxValue) clampedVal = maxValue;
+    EXTGAME::ClientPBar[playerid][barid][ePBarActive] = true;
+    EXTGAME::ClientPBar[playerid][barid][ePBarVisible] = visible;
+    EXTGAME::ClientPBar[playerid][barid][ePBarX] = x;
+    EXTGAME::ClientPBar[playerid][barid][ePBarY] = y;
+    EXTGAME::ClientPBar[playerid][barid][ePBarWidth] = width;
+    EXTGAME::ClientPBar[playerid][barid][ePBarHeight] = height;
+    EXTGAME::ClientPBar[playerid][barid][ePBarValue] = clampedVal;
+    EXTGAME::ClientPBar[playerid][barid][ePBarMaxValue] = maxValue;
+    EXTGAME::ClientPBar[playerid][barid][ePBarMinValue] = minValue;
+    EXTGAME::ClientPBar[playerid][barid][ePBarDirection] = direction;
+    EXTGAME::ClientPBar[playerid][barid][ePBarColour] = colour;
+    EXTGAME::ClientPBar[playerid][barid][ePBarFillColourEnd] = 0x2ECC71FF;
+    EXTGAME::ClientPBar[playerid][barid][ePBarBgColour] = backgroundColour;
+    EXTGAME::ClientPBar[playerid][barid][ePBarBorderColour] = borderColour;
+    EXTGAME::ClientPBar[playerid][barid][ePBarBorderSize] = borderSize;
+    EXTGAME::ClientPBar[playerid][barid][ePBarFlags] = effectiveFlags;
+    EXTGAME::ClientPBar[playerid][barid][ePBarLabelColour] = 0xFFFFFFFF;
+    EXTGAME::ClientPBar[playerid][barid][ePBarLabelScale] = 0.0;
+    EXTGAME::ClientPBar[playerid][barid][ePBarLabelAlign] = CLIENT_PROGRESS_BAR_ALIGN_CENTER;
+    EXTGAME::ClientPBar[playerid][barid][ePBarRadialThickness] = 0.0;
+    EXTGAME::ClientPBar[playerid][barid][ePBarRadialStartAngle] = -90.0;
+    EXTGAME::ClientPBar[playerid][barid][ePBarRadialClockwise] = (direction != CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW);
+    EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillRate] = 20.0;
+    EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillLoop] = false;
+    EXTGAME::ClientPBar[playerid][barid][ePBarBlinkInterval] = 0.5;
+    EXTGAME::ClientPBar[playerid][barid][ePBarBlinkThreshold] = -1.0;
+    EXTGAME::ClientPBarLabel[playerid][barid][0] = EOS;
+    strcat(EXTGAME::ClientPBarLabel[playerid][barid], label, 64);
     return 1;
 }
 
@@ -3870,13 +4019,28 @@ stock SetClientProgressBarValue(playerid, barid, Float:value, const label[] = ""
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_VALUE,
         PR_UINT8, barid,
         PR_FLOAT, value
     );
-    _BS_WriteCJString(bs, label);
+    _BS_WriteString(bs, label);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        new Float:rMin = (EXTGAME::ClientPBar[playerid][barid][ePBarFlags] & CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE)
+            ? EXTGAME::ClientPBar[playerid][barid][ePBarMinValue] : 0.0;
+        new Float:rMax = EXTGAME::ClientPBar[playerid][barid][ePBarMaxValue];
+        new Float:v = value;
+        if (v < rMin) v = rMin;
+        if (v > rMax) v = rMax;
+        EXTGAME::ClientPBar[playerid][barid][ePBarValue] = v;
+        if (strlen(label) > 0) {
+            EXTGAME::ClientPBarLabel[playerid][barid][0] = EOS;
+            strcat(EXTGAME::ClientPBarLabel[playerid][barid], label, 64);
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_LABEL;
+        }
+    }
     return 1;
 }
 
@@ -3891,12 +4055,13 @@ stock SetClientProgressBarVisible(playerid, barid, bool:visible) {
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_SHOW,
         PR_UINT8, barid,
         PR_UINT8, visible ? 1 : 0
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) EXTGAME::ClientPBar[playerid][barid][ePBarVisible] = visible;
     return 1;
 }
 
@@ -3919,11 +4084,14 @@ stock DestroyClientProgressBar(playerid, barid) {
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_DELETE,
         PR_UINT8, barid
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    EXTGAME::ClientPBar[playerid][barid][ePBarActive] = false;
+    EXTGAME::ClientPBar[playerid][barid][ePBarVisible] = false;
+    EXTGAME::ClientPBarLabel[playerid][barid][0] = EOS;
     return 1;
 }
 
@@ -3941,15 +4109,53 @@ stock SetClientProgressBarLabel(playerid, barid, const label[], colour = 0xFFFFF
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_LABEL,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_LABEL,
         PR_UINT8, barid,
         PR_UINT32, colour,
         PR_FLOAT, scale,
         PR_UINT8, align
     );
-    _BS_WriteCJString(bs, label);
+    _BS_WriteString(bs, label);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        EXTGAME::ClientPBarLabel[playerid][barid][0] = EOS;
+        strcat(EXTGAME::ClientPBarLabel[playerid][barid], label, 64);
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelColour] = colour;
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelScale] = scale;
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelAlign] = align;
+        if (strlen(label) > 0) EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_LABEL;
+        else EXTGAME::ClientPBar[playerid][barid][ePBarFlags] &= ~CLIENT_PROGRESS_BAR_FLAG_LABEL;
+    }
+    return 1;
+}
+
+/**
+ * Updates label colour, font scale (0.0 = auto), and alignment without changing label text.
+ */
+stock SetClientProgressBarLabelStyle(playerid, barid, colour = 0xFFFFFFFF,
+    Float:scale = 0.0, align = CLIENT_PROGRESS_BAR_ALIGN_CENTER) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+    if (scale < 0.0 || align < CLIENT_PROGRESS_BAR_ALIGN_CENTER || align > CLIENT_PROGRESS_BAR_ALIGN_RIGHT) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_LSTYLE,
+        PR_UINT8, barid,
+        PR_UINT32, colour,
+        PR_FLOAT, scale,
+        PR_UINT8, align
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelColour] = colour;
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelScale] = scale;
+        EXTGAME::ClientPBar[playerid][barid][ePBarLabelAlign] = align;
+    }
     return 1;
 }
 
@@ -3964,7 +4170,7 @@ stock SetClientProgressBarGradient(playerid, barid, startColour, endColour, bool
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_GRADIENT,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_GRAD,
         PR_UINT8, barid,
         PR_UINT8, enable ? 1 : 0,
         PR_UINT32, startColour,
@@ -3972,6 +4178,15 @@ stock SetClientProgressBarGradient(playerid, barid, startColour, endColour, bool
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        if (enable) {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_GRADIENT;
+            EXTGAME::ClientPBar[playerid][barid][ePBarColour] = startColour;
+            EXTGAME::ClientPBar[playerid][barid][ePBarFillColourEnd] = endColour;
+        } else {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] &= ~CLIENT_PROGRESS_BAR_FLAG_GRADIENT;
+        }
+    }
     return 1;
 }
 
@@ -3988,7 +4203,7 @@ stock SetClientProgressBarRadial(playerid, barid, bool:enable = true, bool:clock
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_RADIAL,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_RADIAL,
         PR_UINT8, barid,
         PR_UINT8, enable ? 1 : 0,
         PR_UINT8, clockwise ? 1 : 0,
@@ -3997,6 +4212,21 @@ stock SetClientProgressBarRadial(playerid, barid, bool:enable = true, bool:clock
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        if (enable) {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_RADIAL;
+            EXTGAME::ClientPBar[playerid][barid][ePBarRadialClockwise] = clockwise;
+            EXTGAME::ClientPBar[playerid][barid][ePBarRadialThickness] = thickness;
+            EXTGAME::ClientPBar[playerid][barid][ePBarRadialStartAngle] = startAngleDeg;
+            EXTGAME::ClientPBar[playerid][barid][ePBarDirection] = clockwise ? CLIENT_PROGRESS_BAR_DIR_RADIAL_CW : CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW;
+        } else {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] &= ~CLIENT_PROGRESS_BAR_FLAG_RADIAL;
+            if (EXTGAME::ClientPBar[playerid][barid][ePBarDirection] == CLIENT_PROGRESS_BAR_DIR_RADIAL_CW ||
+                EXTGAME::ClientPBar[playerid][barid][ePBarDirection] == CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) {
+                EXTGAME::ClientPBar[playerid][barid][ePBarDirection] = CLIENT_PROGRESS_BAR_DIR_RIGHT;
+            }
+        }
+    }
     return 1;
 }
 
@@ -4011,7 +4241,7 @@ stock SetClientProgressBarAutoFill(playerid, barid, Float:ratePerSecond, bool:lo
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_AUTOFILL,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_AUTO,
         PR_UINT8, barid,
         PR_UINT8, enable ? 1 : 0,
         PR_UINT8, loop ? 1 : 0,
@@ -4019,6 +4249,15 @@ stock SetClientProgressBarAutoFill(playerid, barid, Float:ratePerSecond, bool:lo
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        if (enable) {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_AUTOFILL;
+            EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillLoop] = loop;
+            EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillRate] = ratePerSecond;
+        } else {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] &= ~CLIENT_PROGRESS_BAR_FLAG_AUTOFILL;
+        }
+    }
     return 1;
 }
 
@@ -4034,7 +4273,7 @@ stock SetClientProgressBarBlink(playerid, barid, Float:intervalSeconds = 0.5, Fl
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_BLINK,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_BLINK,
         PR_UINT8, barid,
         PR_UINT8, enable ? 1 : 0,
         PR_FLOAT, intervalSeconds,
@@ -4042,6 +4281,15 @@ stock SetClientProgressBarBlink(playerid, barid, Float:intervalSeconds = 0.5, Fl
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        if (enable) {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] |= CLIENT_PROGRESS_BAR_FLAG_BLINK;
+            EXTGAME::ClientPBar[playerid][barid][ePBarBlinkInterval] = intervalSeconds;
+            EXTGAME::ClientPBar[playerid][barid][ePBarBlinkThreshold] = threshold;
+        } else {
+            EXTGAME::ClientPBar[playerid][barid][ePBarFlags] &= ~CLIENT_PROGRESS_BAR_FLAG_BLINK;
+        }
+    }
     return 1;
 }
 
@@ -4057,7 +4305,7 @@ stock SetClientProgressBarPos(playerid, barid, Float:x, Float:y, Float:width, Fl
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_POS,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_POS,
         PR_UINT8, barid,
         PR_FLOAT, x,
         PR_FLOAT, y,
@@ -4066,6 +4314,12 @@ stock SetClientProgressBarPos(playerid, barid, Float:x, Float:y, Float:width, Fl
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        EXTGAME::ClientPBar[playerid][barid][ePBarX] = x;
+        EXTGAME::ClientPBar[playerid][barid][ePBarY] = y;
+        EXTGAME::ClientPBar[playerid][barid][ePBarWidth] = width;
+        EXTGAME::ClientPBar[playerid][barid][ePBarHeight] = height;
+    }
     return 1;
 }
 
@@ -4082,7 +4336,7 @@ stock SetClientProgressBarStyle(playerid, barid, direction, colour, backgroundCo
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
-        PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_STYLE,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_STYLE,
         PR_UINT8, barid,
         PR_UINT8, direction,
         PR_UINT32, colour,
@@ -4093,8 +4347,134 @@ stock SetClientProgressBarStyle(playerid, barid, direction, colour, backgroundCo
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
+    if (EXTGAME::ClientPBar[playerid][barid][ePBarActive]) {
+        new normFlags = flags;
+        if (direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CW || direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) {
+            normFlags |= CLIENT_PROGRESS_BAR_FLAG_RADIAL;
+            EXTGAME::ClientPBar[playerid][barid][ePBarRadialClockwise] = (direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CW);
+        }
+        EXTGAME::ClientPBar[playerid][barid][ePBarDirection] = direction;
+        EXTGAME::ClientPBar[playerid][barid][ePBarColour] = colour;
+        EXTGAME::ClientPBar[playerid][barid][ePBarBgColour] = backgroundColour;
+        EXTGAME::ClientPBar[playerid][barid][ePBarBorderColour] = borderColour;
+        EXTGAME::ClientPBar[playerid][barid][ePBarBorderSize] = borderSize;
+        EXTGAME::ClientPBar[playerid][barid][ePBarFlags] = normFlags;
+    }
     return 1;
 }
+
+stock bool:IsValidClientProgressBar(playerid, barid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return false;
+    return EXTGAME::ClientPBar[playerid][barid][ePBarActive];
+}
+
+stock bool:IsClientProgressBarVisible(playerid, barid) {
+    if (!IsValidClientProgressBar(playerid, barid)) return false;
+    return EXTGAME::ClientPBar[playerid][barid][ePBarVisible];
+}
+
+stock GetClientProgressBarStyle(playerid, barid, &direction, &colour, &backgroundColour, &borderColour, &Float:borderSize, &flags) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    direction = EXTGAME::ClientPBar[playerid][barid][ePBarDirection];
+    colour = EXTGAME::ClientPBar[playerid][barid][ePBarColour];
+    backgroundColour = EXTGAME::ClientPBar[playerid][barid][ePBarBgColour];
+    borderColour = EXTGAME::ClientPBar[playerid][barid][ePBarBorderColour];
+    borderSize = EXTGAME::ClientPBar[playerid][barid][ePBarBorderSize];
+    flags = EXTGAME::ClientPBar[playerid][barid][ePBarFlags];
+    return 1;
+}
+
+stock GetClientProgressBarLabelStyle(playerid, barid, &colour, &Float:scale, &align) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    colour = EXTGAME::ClientPBar[playerid][barid][ePBarLabelColour];
+    scale = EXTGAME::ClientPBar[playerid][barid][ePBarLabelScale];
+    align = EXTGAME::ClientPBar[playerid][barid][ePBarLabelAlign];
+    return 1;
+}
+
+stock GetClientProgressBarLabel(playerid, barid, label[], len = sizeof(label)) {
+    if (len > 0) label[0] = EOS;
+    if (!IsValidClientProgressBar(playerid, barid) || len <= 0) return 0;
+    strcat(label, EXTGAME::ClientPBarLabel[playerid][barid], len);
+    return 1;
+}
+
+stock GetClientProgressBarPos(playerid, barid, &Float:x, &Float:y, &Float:width, &Float:height) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    x = EXTGAME::ClientPBar[playerid][barid][ePBarX];
+    y = EXTGAME::ClientPBar[playerid][barid][ePBarY];
+    width = EXTGAME::ClientPBar[playerid][barid][ePBarWidth];
+    height = EXTGAME::ClientPBar[playerid][barid][ePBarHeight];
+    return 1;
+}
+
+stock GetClientProgressBarValue(playerid, barid, &Float:value) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    value = EXTGAME::ClientPBar[playerid][barid][ePBarValue];
+    return 1;
+}
+
+stock GetClientProgressBarRange(playerid, barid, &Float:minValue, &Float:maxValue) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    minValue = EXTGAME::ClientPBar[playerid][barid][ePBarMinValue];
+    maxValue = EXTGAME::ClientPBar[playerid][barid][ePBarMaxValue];
+    return 1;
+}
+
+stock GetClientProgressBarGradient(playerid, barid, &startColour, &endColour, &bool:enabled) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    startColour = EXTGAME::ClientPBar[playerid][barid][ePBarColour];
+    endColour = EXTGAME::ClientPBar[playerid][barid][ePBarFillColourEnd];
+    enabled = (EXTGAME::ClientPBar[playerid][barid][ePBarFlags] & CLIENT_PROGRESS_BAR_FLAG_GRADIENT) != 0;
+    return 1;
+}
+
+stock GetClientProgressBarRadial(playerid, barid, &bool:enabled, &bool:clockwise, &Float:thickness, &Float:startAngleDeg) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    enabled = (EXTGAME::ClientPBar[playerid][barid][ePBarFlags] & CLIENT_PROGRESS_BAR_FLAG_RADIAL) != 0;
+    clockwise = EXTGAME::ClientPBar[playerid][barid][ePBarRadialClockwise];
+    thickness = EXTGAME::ClientPBar[playerid][barid][ePBarRadialThickness];
+    startAngleDeg = EXTGAME::ClientPBar[playerid][barid][ePBarRadialStartAngle];
+    return 1;
+}
+
+stock GetClientProgressBarAutoFill(playerid, barid, &Float:ratePerSecond, &bool:loop, &bool:enabled) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    ratePerSecond = EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillRate];
+    loop = EXTGAME::ClientPBar[playerid][barid][ePBarAutoFillLoop];
+    enabled = (EXTGAME::ClientPBar[playerid][barid][ePBarFlags] & CLIENT_PROGRESS_BAR_FLAG_AUTOFILL) != 0;
+    return 1;
+}
+
+stock GetClientProgressBarBlink(playerid, barid, &Float:intervalSeconds, &Float:threshold, &bool:enabled) {
+    if (!IsValidClientProgressBar(playerid, barid)) return 0;
+    intervalSeconds = EXTGAME::ClientPBar[playerid][barid][ePBarBlinkInterval];
+    threshold = EXTGAME::ClientPBar[playerid][barid][ePBarBlinkThreshold];
+    enabled = (EXTGAME::ClientPBar[playerid][barid][ePBarFlags] & CLIENT_PROGRESS_BAR_FLAG_BLINK) != 0;
+    return 1;
+}
+
+/**
+ * Requests the live client-side style and state of a progress bar from the player's plugin.
+ * Triggers OnPlayerClientProgressBarStyle when the client replies.
+ */
+stock RequestClientProgressBarStyle(playerid, barid) {
+    if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
+    if (barid < 0 || barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
+
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
+        PR_UINT8, EXTENDEDGAME_ACTION_PBAR_GET,
+        PR_UINT8, barid
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+forward OnPlayerClientProgressBarStyle(playerid, barid, bool:valid, bool:visible, direction, colour, fillColourEnd, backgroundColour, borderColour, Float:borderSize, flags, labelColour, Float:labelScale, labelAlign, Float:x, Float:y, Float:width, Float:height, Float:value, Float:displayValue, Float:maxValue, Float:minValue, const label[]);
 
 /*
  * =============================================================================
@@ -4131,7 +4511,7 @@ stock PlayClientAudioStream(playerid, const url[], Float:volume = 100.0,
         PR_FLOAT, z,
         PR_FLOAT, distance
     );
-    _BS_WriteCJString(bs, url);
+    _BS_WriteString(bs, url);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
@@ -4257,7 +4637,7 @@ stock PlayClientAudioStreamEx(playerid, streamid, const url[], Float:volume = 10
         PR_FLOAT, z,
         PR_FLOAT, distance
     );
-    _BS_WriteCJString(bs, url);
+    _BS_WriteString(bs, url);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
@@ -4401,7 +4781,7 @@ stock QueueClientAudioStream(playerid, streamid, const url[]) {
         PR_UINT8, EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM,
         PR_UINT8, streamid
     );
-    _BS_WriteCJString(bs, url);
+    _BS_WriteString(bs, url);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
@@ -4425,4 +4805,3 @@ stock ClearClientAudioStreamQueue(playerid, streamid) {
     BS_Delete(bs);
     return 1;
 }
-
