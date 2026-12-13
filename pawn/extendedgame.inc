@@ -4487,7 +4487,7 @@ forward OnPlayerProgressBarStyle(playerid, ProgressBar:barid, bool:valid, bool:v
  * accepts one stream at a time; a new request replaces the current stream.
  * Positional streams use client-side distance attenuation and stereo panning.
  */
-stock PlayClientAudioStream(playerid, const url[], Float:volume = 100.0,
+stock PlayAudioStream(playerid, const url[], Float:volume = 100.0,
     bool:loop = false, bool:positional = false, Float:x = 0.0, Float:y = 0.0,
     Float:z = 0.0, Float:distance = 50.0) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
@@ -4520,7 +4520,7 @@ stock PlayClientAudioStream(playerid, const url[], Float:volume = 100.0,
 /**
  * Stops and releases the player's current client-side audio stream.
  */
-stock StopClientAudioStream(playerid) {
+stock StopAudioStream(playerid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
     new BitStream:bs = BS_New();
@@ -4537,7 +4537,7 @@ stock StopClientAudioStream(playerid) {
 /**
  * Pauses or resumes the current client-side audio stream.
  */
-stock PauseClientAudioStream(playerid, bool:pause = true) {
+stock PauseAudioStream(playerid, bool:pause = true) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
     new BitStream:bs = BS_New();
@@ -4555,7 +4555,7 @@ stock PauseClientAudioStream(playerid, bool:pause = true) {
 /**
  * Changes the current stream volume (0.0..100.0 percent).
  */
-stock SetClientAudioStreamVolume(playerid, Float:volume) {
+stock SetAudioStreamVolume(playerid, Float:volume) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid] || volume < 0.0 || volume > 100.0) return 0;
     new BitStream:bs = BS_New();
@@ -4573,7 +4573,7 @@ stock SetClientAudioStreamVolume(playerid, Float:volume) {
 /**
  * Updates positional attenuation/panning for the current stream.
  */
-stock SetClientAudioStreamPosition(playerid, Float:x, Float:y, Float:z, Float:distance) {
+stock SetAudioStreamPosition(playerid, Float:x, Float:y, Float:z, Float:distance) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid] || distance <= 0.0) return 0;
     new BitStream:bs = BS_New();
@@ -4594,7 +4594,7 @@ stock SetClientAudioStreamPosition(playerid, Float:x, Float:y, Float:z, Float:di
 /**
  * Disables positional attenuation/panning for the current stream.
  */
-stock RemoveClientAudioStreamPosition(playerid) {
+stock RemoveAudioStreamPosition(playerid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
     new BitStream:bs = BS_New();
@@ -4611,12 +4611,12 @@ stock RemoveClientAudioStreamPosition(playerid) {
 /**
  * Starts a direct HTTP(S) audio stream on a specific stream slot (0..15).
  */
-stock PlayClientAudioStreamEx(playerid, streamid, const url[], Float:volume = 100.0,
+stock PlayAudioStreamEx(playerid, AudioStream:streamid, const url[], Float:volume = 100.0,
     bool:loop = false, bool:positional = false, Float:x = 0.0, Float:y = 0.0,
     Float:z = 0.0, Float:distance = 50.0) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new urlLength = strlen(url);
     if (urlLength < 1 || urlLength > MAX_CLIENT_AUDIO_STREAM_URL_LENGTH ||
         (strfind(url, "http://", true) != 0 && strfind(url, "https://", true) != 0) ||
@@ -4629,7 +4629,7 @@ stock PlayClientAudioStreamEx(playerid, streamid, const url[], Float:volume = 10
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM_EX,
-        PR_UINT8, streamid,
+        PR_UINT8, _:streamid,
         PR_UINT8, flags,
         PR_FLOAT, volume,
         PR_FLOAT, x,
@@ -4646,16 +4646,16 @@ stock PlayClientAudioStreamEx(playerid, streamid, const url[], Float:volume = 10
 /**
  * Stops and releases a specific client-side audio stream slot (0..15) and clears its queue.
  */
-stock StopClientAudioStreamEx(playerid, streamid) {
+stock StopAudioStreamEx(playerid, AudioStream:streamid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM_EX,
-        PR_UINT8, streamid
+        PR_UINT8, _:streamid
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
@@ -4665,16 +4665,16 @@ stock StopClientAudioStreamEx(playerid, streamid) {
 /**
  * Pauses or resumes a specific client-side audio stream slot (0..15).
  */
-stock PauseClientAudioStreamEx(playerid, streamid, bool:pause = true) {
+stock PauseAudioStreamEx(playerid, AudioStream:streamid, bool:pause = true) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM_EX,
-        PR_UINT8, streamid,
+        PR_UINT8, _:streamid,
         PR_UINT8, pause ? 1 : 0
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
@@ -4685,16 +4685,16 @@ stock PauseClientAudioStreamEx(playerid, streamid, bool:pause = true) {
 /**
  * Changes the volume (0.0..100.0 percent) of a specific stream slot (0..15).
  */
-stock SetClientAudioStreamVolumeEx(playerid, streamid, Float:volume) {
+stock SetAudioStreamVolumeEx(playerid, AudioStream:streamid, Float:volume) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid] || volume < 0.0 || volume > 100.0) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME_EX,
-        PR_UINT8, streamid,
+        PR_UINT8, _:streamid,
         PR_FLOAT, volume
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
@@ -4705,16 +4705,16 @@ stock SetClientAudioStreamVolumeEx(playerid, streamid, Float:volume) {
 /**
  * Updates positional attenuation/panning for a specific stream slot (0..15).
  */
-stock SetClientAudioStreamPositionEx(playerid, streamid, Float:x, Float:y, Float:z, Float:distance) {
+stock SetAudioStreamPositionEx(playerid, AudioStream:streamid, Float:x, Float:y, Float:z, Float:distance) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid] || distance <= 0.0) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION_EX,
-        PR_UINT8, streamid,
+        PR_UINT8, _:streamid,
         PR_FLOAT, x,
         PR_FLOAT, y,
         PR_FLOAT, z,
@@ -4728,16 +4728,16 @@ stock SetClientAudioStreamPositionEx(playerid, streamid, Float:x, Float:y, Float
 /**
  * Disables positional attenuation/panning for a specific stream slot (0..15).
  */
-stock RemoveClientAudioStreamPositionEx(playerid, streamid) {
+stock RemoveAudioStreamPositionEx(playerid, AudioStream:streamid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION_EX,
-        PR_UINT8, streamid
+        PR_UINT8, _:streamid
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
@@ -4747,16 +4747,16 @@ stock RemoveClientAudioStreamPositionEx(playerid, streamid) {
 /**
  * Seeks an active stream slot (0..15) to a playback offset in seconds.
  */
-stock SeekClientAudioStream(playerid, streamid, Float:seconds) {
+stock SeekAudioStream(playerid, AudioStream:streamid, Float:seconds) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid] || seconds < 0.0) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM,
-        PR_UINT8, streamid,
+        PR_UINT8, _:streamid,
         PR_FLOAT, seconds
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
@@ -4767,10 +4767,10 @@ stock SeekClientAudioStream(playerid, streamid, Float:seconds) {
 /**
  * Appends a direct HTTP(S) audio URL to a stream slot's playback queue (0..15).
  */
-stock QueueClientAudioStream(playerid, streamid, const url[]) {
+stock QueueAudioStream(playerid, AudioStream:streamid, const url[]) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new urlLength = strlen(url);
     if (urlLength < 1 || urlLength > MAX_CLIENT_AUDIO_STREAM_URL_LENGTH ||
         (strfind(url, "http://", true) != 0 && strfind(url, "https://", true) != 0)) return 0;
@@ -4779,7 +4779,7 @@ stock QueueClientAudioStream(playerid, streamid, const url[]) {
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM,
-        PR_UINT8, streamid
+        PR_UINT8, _:streamid
     );
     _BS_WriteString(bs, url);
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
@@ -4790,16 +4790,16 @@ stock QueueClientAudioStream(playerid, streamid, const url[]) {
 /**
  * Clears any queued URLs waiting on a stream slot (0..15).
  */
-stock ClearClientAudioStreamQueue(playerid, streamid) {
+stock ClearAudioStreamQueue(playerid, AudioStream:streamid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) ||
         !EXTGAME::PlayerHasPlugin[playerid]) return 0;
-    if (streamid < 0 || streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
+    if (_:streamid < 0 || _:streamid >= MAX_CLIENT_AUDIO_STREAMS) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
         PR_UINT16, EXTENDEDGAME_TARGET_LOCAL_PLAYER,
         PR_UINT8, EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE,
-        PR_UINT8, streamid
+        PR_UINT8, _:streamid
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);

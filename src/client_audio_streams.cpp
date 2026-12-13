@@ -90,6 +90,8 @@ namespace {
 	using BassChannelSetAttribute_t = BOOL(WINAPI*)(DWORD, DWORD, float);
 	using BassChannelSeconds2Bytes_t = QWORD(WINAPI*)(DWORD, double);
 	using BassChannelSetPosition_t = BOOL(WINAPI*)(DWORD, QWORD, DWORD);
+	using BassPluginLoadFn = DWORD(WINAPI*)(const char* file, DWORD flags);
+	using BassPluginFreeFn = BOOL(WINAPI*)(DWORD handle);
 
 	struct BassApi {
 		HMODULE module = nullptr;
@@ -106,6 +108,9 @@ namespace {
 		BassChannelSetAttribute_t channelSetAttribute = nullptr;
 		BassChannelSeconds2Bytes_t channelSeconds2Bytes = nullptr;
 		BassChannelSetPosition_t channelSetPosition = nullptr;
+		DWORD sslPlugin = 0;
+		DWORD(WINAPI* pluginLoad)(const char* file, DWORD flags) = nullptr;
+		BOOL(WINAPI* pluginFree)(DWORD handle) = nullptr;
 	} g_Bass;
 
 	std::atomic<bool> g_Initialized = false;
@@ -145,6 +150,7 @@ namespace {
 			return false;
 		}
 		directoryEnd[1] = '\0';
+
 		std::string bassPath(pluginPath);
 		bassPath += "bass.dll";
 		g_Bass.module = LoadLibraryA(bassPath.c_str());
@@ -165,7 +171,9 @@ namespace {
 			&& LoadBassFunction(g_Bass.channelIsActive, "BASS_ChannelIsActive")
 			&& LoadBassFunction(g_Bass.channelSetAttribute, "BASS_ChannelSetAttribute")
 			&& LoadBassFunction(g_Bass.channelSeconds2Bytes, "BASS_ChannelSeconds2Bytes")
-			&& LoadBassFunction(g_Bass.channelSetPosition, "BASS_ChannelSetPosition");
+			&& LoadBassFunction(g_Bass.channelSetPosition, "BASS_ChannelSetPosition")
+			&& LoadBassFunction(g_Bass.pluginLoad, "BASS_PluginLoad")
+			&& LoadBassFunction(g_Bass.pluginFree, "BASS_PluginFree");
 		if (!exportsLoaded) {
 			FreeLibrary(g_Bass.module);
 			g_Bass = {};
@@ -179,6 +187,14 @@ namespace {
 			g_Bass = {};
 			return false;
 		}
+
+		std::string sslPath(pluginPath);
+		sslPath += "bass_ssl.dll";
+		g_Bass.sslPlugin = g_Bass.pluginLoad(sslPath.c_str(), 0);
+		if (!g_Bass.sslPlugin) {
+			ClientLog(LogLevel::Warning, std::format("ClientAudioStreams: BASS_PluginLoad({}) failed (err={})", sslPath, g_Bass.errorGetCode()));
+		}
+
 		return true;
 	}
 
@@ -579,6 +595,13 @@ void Shutdown()
 		g_Worker.join();
 	}
 
+	if (g_Bass.sslPlugin && g_Bass.pluginFree) {
+		g_Bass.pluginFree(g_Bass.sslPlugin);
+		g_Bass.sslPlugin = 0;
+	}
+	if (g_Bass.free) {
+		g_Bass.free();
+	}
 	FreeLibrary(g_Bass.module);
 	g_Bass = {};
 }
