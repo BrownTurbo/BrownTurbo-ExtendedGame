@@ -3820,15 +3820,15 @@ stock CreateClientProgressBar(playerid, barid, Float:x, Float:y, Float:width, Fl
     if (flags & ~CLIENT_PROGRESS_BAR_FLAGS_SUPPORTED) return 0;
     if (strlen(label) > 63) return 0;
 
-    new Float:rangeMin = 0.0;
-    if (flags & CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE) rangeMin = minValue;
-    if (maxValue <= rangeMin) return 0;
-
     new effectiveFlags = flags;
+    if (minValue != 0.0) effectiveFlags |= CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE;
     if (strlen(label) > 0) effectiveFlags |= CLIENT_PROGRESS_BAR_FLAG_LABEL;
     if (direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CW || direction == CLIENT_PROGRESS_BAR_DIR_RADIAL_CCW) {
         effectiveFlags |= CLIENT_PROGRESS_BAR_FLAG_RADIAL;
     }
+
+    new Float:rangeMin = (effectiveFlags & CLIENT_PROGRESS_BAR_FLAG_CUSTOM_RANGE) ? minValue : 0.0;
+    if (maxValue <= rangeMin) return 0;
 
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,

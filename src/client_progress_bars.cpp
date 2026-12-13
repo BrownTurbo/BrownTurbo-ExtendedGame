@@ -275,15 +275,26 @@ namespace {
 		return text;
 	}
 
-	void DrawBarLabel(const BarState& bar, float scaleX, float scaleY, float ratio)
+	void ApplyBarRenderStates()
+	{
+		RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+		RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(FALSE));
+		RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(FALSE));
+		RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
+		RwRenderStateSet(rwRENDERSTATESRCBLEND, reinterpret_cast<void*>(rwBLENDSRCALPHA));
+		RwRenderStateSet(rwRENDERSTATEDESTBLEND, reinterpret_cast<void*>(rwBLENDINVSRCALPHA));
+		RwRenderStateSet(rwRENDERSTATESHADEMODE, reinterpret_cast<void*>(rwSHADEMODEGOURAUD));
+	}
+
+	bool DrawBarLabel(const BarState& bar, float scaleX, float scaleY, float ratio)
 	{
 		if (!(bar.flags & FLAG_LABEL)) {
-			return;
+			return false;
 		}
 
 		const std::string text = FormatBarLabel(bar, ratio);
 		if (text.empty()) {
-			return;
+			return false;
 		}
 
 		const float x = bar.x * scaleX;
@@ -292,8 +303,9 @@ namespace {
 		const float height = bar.height * scaleY;
 
 		const float autoScaleH = std::clamp((bar.height * 0.055f), 0.25f, 1.2f);
-		const float fontH = ((bar.labelScale > 0.0f) ? bar.labelScale : autoScaleH) * scaleY;
-		const float fontW = fontH * 0.48f;
+		const float baseScale = (bar.labelScale > 0.0f) ? bar.labelScale : autoScaleH;
+		const float fontW = baseScale * 0.48f * scaleX;
+		const float fontH = baseScale * scaleY;
 
 		CFont::SetBackground(false, false);
 		CFont::SetScale(fontW, fontH);
@@ -325,9 +337,10 @@ namespace {
 		}
 
 		CFont::PrintString(textX, textY, const_cast<char*>(text.c_str()));
+		return true;
 	}
 
-	void DrawBar(const BarState& bar, float scaleX, float scaleY, bool& drewLabel)
+	void DrawBar(const BarState& bar, float scaleX, float scaleY)
 	{
 		if (!IsBlinkVisible(bar)) {
 			return;
@@ -338,9 +351,9 @@ namespace {
 
 		if (bar.flags & FLAG_RADIAL) {
 			DrawRadialBar(bar, scaleX, scaleY, ratio);
-			if (bar.flags & FLAG_LABEL) {
-				DrawBarLabel(bar, scaleX, scaleY, ratio);
-				drewLabel = true;
+			if (DrawBarLabel(bar, scaleX, scaleY, ratio)) {
+				CFont::DrawFonts();
+				ApplyBarRenderStates();
 			}
 			return;
 		}
@@ -406,9 +419,9 @@ namespace {
 			}
 		}
 
-		if (bar.flags & FLAG_LABEL) {
-			DrawBarLabel(bar, scaleX, scaleY, ratio);
-			drewLabel = true;
+		if (DrawBarLabel(bar, scaleX, scaleY, ratio)) {
+			CFont::DrawFonts();
+			ApplyBarRenderStates();
 		}
 	}
 
@@ -481,25 +494,14 @@ void Render()
 		return;
 	}
 
-	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
-	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(FALSE));
-	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(FALSE));
-	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
-	RwRenderStateSet(rwRENDERSTATESRCBLEND, reinterpret_cast<void*>(rwBLENDSRCALPHA));
-	RwRenderStateSet(rwRENDERSTATEDESTBLEND, reinterpret_cast<void*>(rwBLENDINVSRCALPHA));
-	RwRenderStateSet(rwRENDERSTATESHADEMODE, reinterpret_cast<void*>(rwSHADEMODEGOURAUD));
+	ApplyBarRenderStates();
 
 	const float scaleX = screenWidth / COORDINATE_WIDTH;
 	const float scaleY = screenHeight / COORDINATE_HEIGHT;
-	bool drewLabel = false;
 	for (const BarState& bar : bars) {
 		if (bar.active && bar.visible) {
-			DrawBar(bar, scaleX, scaleY, drewLabel);
+			DrawBar(bar, scaleX, scaleY);
 		}
-	}
-
-	if (drewLabel) {
-		CFont::DrawFonts();
 	}
 }
 
@@ -749,7 +751,7 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 
 	const std::lock_guard<std::mutex> lock(g_BarsMutex);
 	BarState& bar = g_Bars[barId];
-	if (!bar.active) {
+	if (!bar.active || (!(flags & FLAG_CUSTOM_RANGE) && bar.maxValue <= 0.0f)) {
 		return false;
 	}
 	bar.direction = direction;
@@ -759,6 +761,9 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 	bar.borderSize = borderSize;
 	bar.flags = flags;
 	NormalizeRadialFlags(bar);
+	const float rangeMin = RangeMin(bar);
+	bar.value = std::clamp(bar.value, rangeMin, bar.maxValue);
+	bar.displayValue = std::clamp(bar.displayValue, rangeMin, bar.maxValue);
 	return true;
 }
 
