@@ -1,5 +1,7 @@
 #include "main.h"
 #include "cj_manager.h"
+#include "client_audio_streams.h"
+#include "client_progress_bars.h"
 #include "defs.h"
 #include "game_extensions.h"
 #include "gps_manager.h"
@@ -38,13 +40,14 @@ void ExtendedGamePlugin::Init(HMODULE hModule)
 	if (!m_bModel0HookInstalled) {
 		CJManager::Initialize();
 		GameExtensions::Initialize();
+		ClientProgressBars::Initialize();
 		TextDrawRotation::Initialize();
 		WaterZones::Initialize();
 		RoadsManager::Instance().Initialize();
 		GPSManager::Instance().Initialize();
 		GPSManager::Instance().InstallRadarHooks();
 		m_bModel0HookInstalled = true;
-		ClientLog(LogLevel::Info, "Model CJ, gameplay extensions, textdraw rotation, water zones, roads and GPS hooks initialized");
+		ClientLog(LogLevel::Info, "Model CJ, gameplay extensions, client progress bars, textdraw rotation, water zones, roads and GPS hooks initialized");
 	}
 
 	// 2. Hook CGame::Process (0x53BEE0) via MinHook so OnGameProcess executes every frame
@@ -88,6 +91,7 @@ void ExtendedGamePlugin::InitializeRakHookThread()
 			if (IsGameInitialized()) {
 				if (rakhook::initialize()) {
 					m_bRakHookReady = true;
+					ClientAudioStreams::Initialize(m_hModule);
 					PacketHandler::Initialize();
 					GPSManager::Instance().InstallRadarHooks();
 					ClientLog(LogLevel::Info, std::format("rakhook initialized successfully (samp_version={})", static_cast<int>(rakhook::samp_version())));
@@ -110,6 +114,7 @@ void ExtendedGamePlugin::OnGameProcess()
 
 	// Process gameplay & environmental states every frame
 	GameExtensions::Process();
+	ClientAudioStreams::Process();
 	TextDrawRotation::Process();
 	WaterZones::Process();
 	RoadsManager::Instance().Process();
@@ -138,9 +143,11 @@ void ExtendedGamePlugin::Shutdown()
 	}
 
 	if (m_bModel0HookInstalled) {
+		ClientAudioStreams::Shutdown();
 		GPSManager::Instance().Shutdown();
 		RoadsManager::Instance().Shutdown();
 		WaterZones::Shutdown();
+		ClientProgressBars::Shutdown();
 		TextDrawRotation::Shutdown();
 		GameExtensions::Shutdown();
 		CJManager::Shutdown();

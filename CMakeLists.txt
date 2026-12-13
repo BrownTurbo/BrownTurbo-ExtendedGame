@@ -212,6 +212,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	trickedTargets
 )
 
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+	COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+		"${PLUGIN_SDK_DIR}/shared/bass/bass.dll"
+		"$<TARGET_FILE_DIR:${PROJECT_NAME}>/bass.dll"
+	VERBATIM
+)
+
 configure_file("pluginconfig.h.in" "${CMAKE_SOURCE_DIR}/pluginconfig.h")
 
 function(force_dynamic_runtime_on_all_targets dir)

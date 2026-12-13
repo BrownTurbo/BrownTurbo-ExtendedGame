@@ -24,7 +24,11 @@
 5. **MTA-style Water Controls**:
    - Set world sea and lake heights independently, optionally change outside-world sea height, and reset world water to its original levels.
    - Set water wave intensity from `0%` to `100%` of GTA:SA's normal waviness; `-1.0` restores native weather-driven waves.
+   - Render server-controlled progress bars directly in the client HUD, with four fill directions and no PlayerTextDraw pool usage.
    - For setters that support `playerid = -1`, the change applies to all current players and is retained as the default for future players.
+6. **Client Audio Streams**:
+   - Play direct HTTP(S) audio URLs on a plugin-equipped player's client, with loop, pause/resume, volume, and optional positional attenuation/panning.
+   - One stream is active per client; starting another replaces the current stream. The build places `bass.dll` beside the ASI.
 
 ---
 
@@ -336,6 +340,56 @@ Toggles high-speed motion blur for vehicles (which was disabled in SA-MP) and se
 | `enable` | `uint8_t` | `1` = Enable speed motion blur, `0` = Disable |
 | `intensity` | `uint8_t` | Blur alpha intensity (0..255, default: `36`) |
 
+#### 76. `EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR` (0x4C)
+Creates or replaces a client-rendered progress bar for the receiving player. Coordinates use a 640x448 screen space; colors use `0xRRGGBBAA`.
+| Field | Type | Description |
+|---|---|---|
+| `barId` | `uint8_t` | Client-local bar slot (`0..63`) |
+| `x`, `y`, `width`, `height` | `float` | Bar bounds in 640x448 screen coordinates |
+| `value`, `maxValue` | `float` | Initial progress and positive maximum |
+| `direction` | `uint8_t` | `0` = right, `1` = left, `2` = up, `3` = down |
+| `fillColor`, `backgroundColor`, `borderColor` | `uint32_t` | RGBA colors (`0xRRGGBBAA`) |
+| `borderSize` | `float` | Border thickness (`0..8`) |
+| `visible` | `uint8_t` | `1` = show, `0` = hidden |
+
+#### 77. `EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE` (0x4D)
+Sets the bar value; the client clamps it to `0..maxValue`.
+
+#### 78. `EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE` (0x4E)
+Shows or hides an existing bar.
+
+#### 79. `EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR` (0x4F)
+Removes the bar and releases its client-local slot.
+
+#### 80. `EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM` (0x50)
+Starts a direct HTTP(S) audio stream on the receiving client. A new play request replaces its current stream.
+| Field | Type | Description |
+|---|---|---|
+| `flags` | `uint8_t` | Bit 0 = loop; bit 1 = positional attenuation/panning; other bits must be zero |
+| `volume` | `float` | Initial volume (`0..100`) |
+| `x`, `y`, `z` | `float` | Audio source position; used when positional bit is set |
+| `distance` | `float` | Distance at which positional audio reaches silence; must be positive |
+| `url` | `string8` | Direct HTTP(S) audio URL, 1..255 bytes |
+
+#### 81. `EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM` (0x51)
+Stops and releases the current stream. *(No payload)*
+
+#### 82. `EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM` (0x52)
+Pauses or resumes the current stream. Payload: `uint8_t pause` (`1` = pause, `0` = resume).
+
+#### 83. `EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME` (0x53)
+Sets the stream volume. Payload: `float volume` (`0..100`).
+
+#### 84. `EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION` (0x54)
+Updates the positional source. Payload: `float x, y, z, distance` (distance must be positive).
+
+#### 85. `EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION` (0x55)
+Disables positional attenuation/panning for the current stream. *(No payload)*
+
+### Audio stream scope
+
+The client supports direct HTTP(S) audio stream URLs only. YouTube/SoundCloud page URLs, searching, extraction, transcoding, and synchronized multi-client playback require a separate server-side resolver/backend and are not part of this client phase. Use the Pawn APIs `PlayClientAudioStream`, `StopClientAudioStream`, `PauseClientAudioStream`, `SetClientAudioStreamVolume`, `SetClientAudioStreamPosition`, and `RemoveClientAudioStreamPosition`. The CMake build copies the repository's BASS runtime (`bass.dll`) beside the generated ASI; keep both files together when deploying.
+
 ---
 
 ## Clothes Slot Reference
@@ -433,6 +487,14 @@ ResetPlayerCJClothes(-1, playerid, true, true);
 
 // Example: Clear client cache
 ClearPlayerCJCache(-1, playerid);
+
+// Example: Create a client-rendered HUD bar (one of 64 local slots)
+CreateClientProgressBar(playerid, 0, 548.0, 66.0, 60.0, 8.0,
+    0xEF4444FF, 100.0, CLIENT_PROGRESS_BAR_DIR_RIGHT);
+SetClientProgressBarValue(playerid, 0, 75.0);
+HideClientProgressBar(playerid, 0);
+ShowClientProgressBar(playerid, 0);
+DestroyClientProgressBar(playerid, 0);
 
 // --- UG:MP Parity Gameplay & Environment Functions ---
 
@@ -598,15 +660,15 @@ public OnPlayerEnterPauseSubmenu(playerid, from, to) {
 }
 ```
 
-See [`pawn/extendedgame_example.pwn`](pawn/extendedgame_example.pwn) for a complete working filterscript with commands (`/shirt`, `/pants`, `/shoes`, `/hair`, `/glasses`, `/hat`, `/body`, `/tattoo`, `/outfit`, `/bare`, `/clearcache`, `/myoutfit`, `/checkplugin`, `/setcj`, `/airlimit`, `/jetlimit`, `/bikerule`, `/fireproof`, `/sprint`, `/sun`, `/moon`, `/stars`, `/lowclouds`, `/fluffyclouds`, `/rainbow`, `/hud`, `/hudcol`, `/tdhelp`, `/tdcreate`, `/tdrotate`, `/tdspin`, `/tdreset`, `/tddestroy`, `/ptdcreate`, `/ptdrotate`, `/ptdspin`, `/ptdreset`, `/ptddestroy`, `/wzcreate`, `/wzlevel`, `/wzdestroy`, `/nv`, `/tv`, `/noreload`, `/switchreload`, `/quickreload`, `/oxygen`, `/pedanims`, `/cursor`, `/planeradar`, `/suncolor`, `/resetsuncolor`, `/mooncolor`, `/resetmooncolor`, `/vehicleblur`, `/hudwanted`, `/hudradio`, `/hudclock`, `/ispause`).
+See [`pawn/extendedgame_example.pwn`](pawn/extendedgame_example.pwn) for a complete working filterscript with commands (`/shirt`, `/pants`, `/shoes`, `/hair`, `/glasses`, `/hat`, `/body`, `/tattoo`, `/outfit`, `/bare`, `/clearcache`, `/myoutfit`, `/checkplugin`, `/setcj`, `/airlimit`, `/jetlimit`, `/bikerule`, `/fireproof`, `/sprint`, `/sun`, `/moon`, `/stars`, `/lowclouds`, `/fluffyclouds`, `/rainbow`, `/hud`, `/hudcol`, `/stream`, `/stopstream`, `/tdhelp`, `/tdcreate`, `/tdrotate`, `/tdspin`, `/tdreset`, `/tddestroy`, `/ptdcreate`, `/ptdrotate`, `/ptdspin`, `/ptdreset`, `/ptddestroy`, `/wzcreate`, `/wzlevel`, `/wzdestroy`, `/nv`, `/tv`, `/noreload`, `/switchreload`, `/quickreload`, `/oxygen`, `/pedanims`, `/cursor`, `/planeradar`, `/suncolor`, `/resetsuncolor`, `/mooncolor`, `/resetmooncolor`, `/vehicleblur`, `/hudwanted`, `/hudradio`, `/hudclock`, `/ispause`).
 
 ---
 
 ## Client-Side Installation
 
 1. Compile the plugin (or use pre-built binary):
-   Output is generated at `bin/Release/brownturbo-extendedgame.asi`.
-2. Copy `brownturbo-extendedgame.asi` into your GTA San Andreas root directory (where `gta_sa.exe` and an ASI loader such as Silent's ASI Loader or VorbisFile ASI Loader are installed).
+   Output is generated at `bin/Release/brownturbo-extendedgame.asi`, with the required `bass.dll` beside it.
+2. Copy both `brownturbo-extendedgame.asi` and `bass.dll` into your GTA San Andreas root directory (where `gta_sa.exe` and an ASI loader such as Silent's ASI Loader or VorbisFile ASI Loader are installed).
 
 ---
 

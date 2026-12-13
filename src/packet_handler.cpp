@@ -1,5 +1,7 @@
 #include "packet_handler.h"
 #include "cj_manager.h"
+#include "client_audio_streams.h"
+#include "client_progress_bars.h"
 #include "defs.h"
 #include "game_extensions.h"
 #include "gps_manager.h"
@@ -84,6 +86,8 @@ bool OnReceivePacket(Packet* p)
 		s_handshakeRetryCount = 0;
 		CJManager::ClearAllCachedStates();
 		GameExtensions::ClearAllStates();
+		ClientAudioStreams::StopAll();
+		ClientProgressBars::ClearAll();
 		TextDrawRotation::ClearAllStates();
 		WaterZones::ClearAllStates();
 		return true;
@@ -504,6 +508,223 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
+	case EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR: {
+		uint8_t barId = 0;
+		uint8_t barVisible = 0;
+		uint8_t flags = 0;
+		ClientProgressBars::BarConfig config;
+		if (!(bs.Read(barId)
+			&& bs.Read(config.x)
+			&& bs.Read(config.y)
+			&& bs.Read(config.width)
+			&& bs.Read(config.height)
+			&& bs.Read(config.value)
+			&& bs.Read(config.maxValue)
+			&& bs.Read(config.minValue)
+			&& bs.Read(config.direction)
+			&& bs.Read(config.fillColor)
+			&& bs.Read(config.backgroundColor)
+			&& bs.Read(config.borderColor)
+			&& bs.Read(config.borderSize)
+			&& bs.Read(barVisible)
+			&& bs.Read(flags))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar create packet");
+			break;
+		}
+		config.visible = barVisible != 0;
+		config.flags = flags;
+		if (barVisible > 1 || !ClientProgressBars::Create(barId, config)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected invalid client progress bar create: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE: {
+		uint8_t barId = 0;
+		float value = 0.0f;
+		std::string label; // parsed to keep the stream aligned; rendered once FLAG_LABEL exists
+		if (!(bs.Read(barId) && bs.Read(value) && ReadPacketString(bs, label, 63))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar value packet");
+			break;
+		}
+		if (!ClientProgressBars::SetValue(barId, value)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar value update: id={}, value={:.3f}", barId, value));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE: {
+		uint8_t barId = 0;
+		uint8_t visible = 0;
+		if (!(bs.Read(barId) && bs.Read(visible))) {
+			ClientLog(LogLevel::Warning, "Malformed client progress bar visibility packet");
+			break;
+		}
+		if (visible > 1 || !ClientProgressBars::SetVisible(barId, visible != 0)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client progress bar visibility update: id={}, visible={}", barId, visible));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR: {
+		uint8_t barId = 0;
+		if (bs.Read(barId) && !ClientProgressBars::Destroy(barId)) {
+			ClientLog(LogLevel::Warning, std::format("Could not destroy client progress bar: id={}", barId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM: {
+		uint8_t flags = 0;
+		float volume = 100.0f;
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+		float distance = 50.0f;
+		std::string url;
+		if (bs.Read(flags) && bs.Read(volume) && bs.Read(x) && bs.Read(y) && bs.Read(z)
+			&& bs.Read(distance) && ReadPacketString(bs, url, 255)) {
+			if ((flags & ~0x03) != 0
+				|| !ClientAudioStreams::Play(url, volume, (flags & 0x01) != 0, (flags & 0x02) != 0, x, y, z, distance)) {
+				ClientLog(LogLevel::Warning, "Rejected invalid client audio stream request");
+			}
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM: {
+		if (!ClientAudioStreams::Stop()) {
+			ClientLog(LogLevel::Warning, "Could not queue client audio stream stop");
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM: {
+		uint8_t pause = 0;
+		if (bs.Read(pause) && (pause > 1 || !ClientAudioStreams::Pause(pause != 0))) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio pause state: {}", pause));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME: {
+		float volume = 0.0f;
+		if (bs.Read(volume) && !ClientAudioStreams::SetVolume(volume)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio volume: {:.2f}", volume));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION: {
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+		float distance = 0.0f;
+		if (bs.Read(x) && bs.Read(y) && bs.Read(z) && bs.Read(distance)
+			&& !ClientAudioStreams::SetPosition(x, y, z, distance)) {
+			ClientLog(LogLevel::Warning, "Rejected invalid client audio position");
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION: {
+		if (!ClientAudioStreams::RemovePosition()) {
+			ClientLog(LogLevel::Warning, "Could not queue client audio position reset");
+		}
+		break;
+	}
+	case EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM_EX: {
+		uint8_t streamId = 0;
+		uint8_t flags = 0;
+		float volume = 100.0f;
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+		float distance = 50.0f;
+		std::string url;
+		if (bs.Read(streamId) && bs.Read(flags) && bs.Read(volume) && bs.Read(x) && bs.Read(y) && bs.Read(z)
+			&& bs.Read(distance) && ReadPacketString(bs, url, 255)) {
+			if ((flags & ~0x03) != 0
+				|| !ClientAudioStreams::Play(streamId, url, volume, (flags & 0x01) != 0, (flags & 0x02) != 0, x, y, z, distance)) {
+				ClientLog(LogLevel::Warning, std::format("Rejected invalid client audio stream request (slot={})", streamId));
+			}
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM_EX: {
+		uint8_t streamId = 0;
+		if (bs.Read(streamId) && !ClientAudioStreams::Stop(streamId)) {
+			ClientLog(LogLevel::Warning, std::format("Could not queue client audio stream stop (slot={})", streamId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM_EX: {
+		uint8_t streamId = 0;
+		uint8_t pause = 0;
+		if (bs.Read(streamId) && bs.Read(pause) && (pause > 1 || !ClientAudioStreams::Pause(streamId, pause != 0))) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio pause state (slot={}, pause={})", streamId, pause));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME_EX: {
+		uint8_t streamId = 0;
+		float volume = 0.0f;
+		if (bs.Read(streamId) && bs.Read(volume) && !ClientAudioStreams::SetVolume(streamId, volume)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio volume (slot={}, volume={:.2f})", streamId, volume));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION_EX: {
+		uint8_t streamId = 0;
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+		float distance = 0.0f;
+		if (bs.Read(streamId) && bs.Read(x) && bs.Read(y) && bs.Read(z) && bs.Read(distance)
+			&& !ClientAudioStreams::SetPosition(streamId, x, y, z, distance)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected invalid client audio position (slot={})", streamId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION_EX: {
+		uint8_t streamId = 0;
+		if (bs.Read(streamId) && !ClientAudioStreams::RemovePosition(streamId)) {
+			ClientLog(LogLevel::Warning, std::format("Could not queue client audio position reset (slot={})", streamId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM: {
+		uint8_t streamId = 0;
+		float seconds = 0.0f;
+		if (bs.Read(streamId) && bs.Read(seconds) && !ClientAudioStreams::Seek(streamId, seconds)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio seek (slot={}, seconds={:.2f})", streamId, seconds));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM: {
+		uint8_t streamId = 0;
+		std::string url;
+		if (bs.Read(streamId) && ReadPacketString(bs, url, 255) && !ClientAudioStreams::Queue(streamId, url)) {
+			ClientLog(LogLevel::Warning, std::format("Rejected client audio queue item (slot={})", streamId));
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE: {
+		uint8_t streamId = 0;
+		if (bs.Read(streamId) && !ClientAudioStreams::ClearQueue(streamId)) {
+			ClientLog(LogLevel::Warning, std::format("Could not clear client audio queue (slot={})", streamId));
+		}
+		break;
+	}
+
 	case EXTENDEDGAME_ACTION_CREATE_WATER_ZONE: {
 		uint16_t zoneId = 0;
 		float minX = 0.0f;
@@ -850,6 +1071,8 @@ bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 		s_lastAuthRetryTick = GetTickCount();
 		CJManager::ClearAllCachedStates();
 		GameExtensions::ClearAllStates();
+		ClientAudioStreams::StopAll();
+		ClientProgressBars::ClearAll();
 		TextDrawRotation::ClearAllStates();
 		WaterZones::ClearAllStates();
 		GameExtensions::EnsureJetpackLoaded();
@@ -864,6 +1087,8 @@ bool OnReceiveRpc(unsigned char& id, RakNet::BitStream* bs)
 		s_lastAuthRetryTick = GetTickCount();
 		CJManager::ClearAllCachedStates();
 		GameExtensions::ClearAllStates();
+		ClientAudioStreams::StopAll();
+		ClientProgressBars::ClearAll();
 		TextDrawRotation::ClearAllStates();
 		WaterZones::ClearAllStates();
 		GameExtensions::EnsureJetpackLoaded();

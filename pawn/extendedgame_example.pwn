@@ -121,11 +121,22 @@ public OnPlayerExtendedGameCheck(playerid, bool:installed, version) {
 }
 
 public OnPlayerSpawn(playerid) {
+    CreateClientProgressBar(playerid, 0, 548.0, 66.0, 60.0, 8.0,
+        0xEF4444FF, 100.0, 0.0, CLIENT_PROGRESS_BAR_DIR_RIGHT,
+        0x00000080, 0x000000FF, 1.0, 100.0, true);
+
     // When player spawns with skin 0 (CJ), broadcast default or saved clothes
     if (GetPlayerSkin(playerid) == 0) {
         // Reset player to default CJ clothes
         BroadcastResetPlayerCJClothes(playerid, true, true);
     }
+    return 1;
+}
+
+public OnPlayerTakeDamage(playerid, issuerid, Float:amount, weaponid, bodypart) {
+    new Float:health;
+    GetPlayerHealth(playerid, health);
+    SetClientProgressBarValue(playerid, 0, health);
     return 1;
 }
 
@@ -263,9 +274,25 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         SendClientMessage(playerid, 0xFFFFFFFF, "  Environment: /sun, /moon, /suncolor, /mooncolor, /stars, /lowclouds, /fluffyclouds, /rainbow, /time, /weather");
         SendClientMessage(playerid, 0xFFFFFFFF, "  Water: /waterlevel, /resetwater, /waterwaves, /wzcreate, /wzlevel, /wzdestroy");
         SendClientMessage(playerid, 0xFFFFFFFF, "  HUD & Radar: /hud, /hudcol, /hudwanted, /hudradio, /hudclock, /planeradar, /cursor, /ispause");
+        SendClientMessage(playerid, 0xFFFFFFFF, "  Audio: /stream <direct-http(s)-url>, /stopstream");
         SendClientMessage(playerid, 0xFFFFFFFF, "  Physics & Visuals: /jetpack, /jetpos, /jetrot, /vehicleblur, /nv, /tv, /noreload, /oxygen, /pedanims");
         SendClientMessage(playerid, 0xFFFFFFFF, "  TextDraws: /tdhelp, /tdcreate, /tdrotate, /ptdcreate, /ptdrotate");
         SendClientMessage(playerid, 0x00FFCCAA, "Type '/eghelp roads' for detailed GPS & Road Tracing commands.");
+        return 1;
+    }
+
+    if (!strcmp(cmd, "/stream", true)) {
+        if (!PlayClientAudioStream(playerid, params, 100.0, false)) {
+            SendClientMessage(playerid, 0xFF0000AA, "Usage: /stream <direct HTTP(S) audio URL> (plugin required, URL max 255 bytes)");
+            return 1;
+        }
+        SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Audio stream requested.");
+        return 1;
+    }
+
+    if (!strcmp(cmd, "/stopstream", true)) {
+        StopClientAudioStream(playerid);
+        SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Audio stream stopped.");
         return 1;
     }
 

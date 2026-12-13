@@ -130,6 +130,29 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_RESET_TRAFFIC_LIGHTS = 73, // (Server -> Client) no payload
 	EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_REQ = 74, // (Server -> Client) uint16_t requestId, uint8_t direction
 	EXTENDEDGAME_ACTION_GET_TRAFFIC_LIGHT_RESP = 75, // (Client -> Server) uint16_t requestId, uint8_t dir, uint8_t state, uint8_t allowed, uint8_t overridden, uint8_t valid
+
+	// Actions 76..79: Client-rendered progress bars
+	EXTENDEDGAME_ACTION_CREATE_CLIENT_PROGRESS_BAR = 76, // uint8_t id, float x/y/width/height/value/max, uint8_t direction, uint32_t fill/background/border colors, float borderSize, uint8_t visible
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VALUE = 77, // uint8_t id, float value
+	EXTENDEDGAME_ACTION_SET_CLIENT_PROGRESS_BAR_VISIBLE = 78, // uint8_t id, uint8_t visible
+	EXTENDEDGAME_ACTION_DESTROY_CLIENT_PROGRESS_BAR = 79, // uint8_t id
+
+	// Actions 80..85: Client-side direct audio streaming
+	EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM = 80, // uint8_t flags, float volume/x/y/z/distance, string8 URL
+	EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM = 81, // no payload
+	EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM = 82, // uint8_t pause
+	EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME = 83, // float volume (0..100)
+	EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION = 84, // float x/y/z/distance
+	EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION = 85, // no payload
+	EXTENDEDGAME_ACTION_PLAY_CLIENT_AUDIO_STREAM_EX = 86, // uint8_t streamId, then action 80 payload
+	EXTENDEDGAME_ACTION_STOP_CLIENT_AUDIO_STREAM_EX = 87, // uint8_t streamId
+	EXTENDEDGAME_ACTION_PAUSE_CLIENT_AUDIO_STREAM_EX = 88, // uint8_t streamId, uint8_t pause
+	EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_VOLUME_EX = 89, // uint8_t streamId, float volume
+	EXTENDEDGAME_ACTION_SET_CLIENT_AUDIO_STREAM_POSITION_EX = 90, // uint8_t streamId, float x/y/z/distance
+	EXTENDEDGAME_ACTION_REMOVE_CLIENT_AUDIO_STREAM_POSITION_EX = 91, // uint8_t streamId
+	EXTENDEDGAME_ACTION_SEEK_CLIENT_AUDIO_STREAM = 92, // uint8_t streamId, float seconds
+	EXTENDEDGAME_ACTION_QUEUE_CLIENT_AUDIO_STREAM = 93, // uint8_t streamId, string8 URL
+	EXTENDEDGAME_ACTION_CLEAR_CLIENT_AUDIO_STREAM_QUEUE = 94, // uint8_t streamId
 };
 
 // Road Side Status

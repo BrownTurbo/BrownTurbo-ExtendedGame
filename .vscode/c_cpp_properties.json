@@ -3,7 +3,18 @@
         {
             "name": "Win32",
             "includePath": [
-                "${workspaceFolder}/**"
+                "${workspaceFolder}/**",
+                "${workspaceFolder}/deps/plugin-sdk/safetyhook/**",
+                "${workspaceFolder}/deps/plugin-sdk/shared/**",
+                "${workspaceFolder}/deps/plugin-sdk/shared/game/**",
+                "${workspaceFolder}/deps/plugin-sdk/shared/bass/**",
+                "${workspaceFolder}/deps/plugin-sdk/shared/rwd3d9/**",
+                "${workspaceFolder}/deps/plugin-sdk/shared/dxsdk/**",
+                "${workspaceFolder}/deps/plugin-sdk/plugin_sa/**",
+                "${workspaceFolder}/deps/plugin-sdk/plugin_sa/game_sa/**",
+                "${workspaceFolder}/deps/plugin-sdk/plugin_sa/game_sa/enums/**",
+                "${workspaceFolder}/deps/plugin-sdk/plugin_sa/game_sa/rw/**",
+                "${workspaceFolder}/deps/plugin-sdk/plugin_sa/game_sa/meta/**"
             ],
             "defines": [
                 "_DEBUG",
@@ -15,7 +26,10 @@
             "configurationProvider": "ms-vscode.cmake-tools",
             "compilerPath": "M:\\Installations\\Visual Studio 2026 Build Tools\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe",
             "cStandard": "c23",
-            "cppStandard": "c++26"
+            "cppStandard": "c++26",
+            "recursiveIncludes": {
+                "priority": "beforeSystemIncludes"
+            }
         }
     ],
     "version": 4
