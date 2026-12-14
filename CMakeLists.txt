@@ -12,7 +12,7 @@ set(PLUGIN_VERSION_PATCH 3)
 set(PLUGIN_VERSION_BUILD 2)
 set(PLUGIN_PHASE "alpha")
 #==============================================================================#
-project(${PLUGIN_NAME} LANGUAGES C CXX VERSION ${PLUGIN_VERSION_MAJOR}.${PLUGIN_VERSION_MINOR}.${PLUGIN_VERSION_BUILD})
+project(${PLUGIN_NAME} LANGUAGES C CXX VERSION ${PLUGIN_VERSION_MAJOR}.${PLUGIN_VERSION_MINOR}.${PLUGIN_VERSION_PATCH})
 
 # Force Release CRT (/MD) across all configurations to remain compatible with GTA SA & SA-MP memory
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING "" FORCE)
@@ -265,5 +265,3 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     VERBATIM
     COMMENT "Resolving and copying runtime DLL dependencies for ${PROJECT_NAME}..."
 )
-endif()
-

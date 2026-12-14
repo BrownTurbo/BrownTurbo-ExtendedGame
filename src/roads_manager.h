@@ -4,6 +4,7 @@
 #include <CVector.h>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -177,6 +178,16 @@ public:
 	bool RegisterCustomRoadSegment(const CVector& startPos, const CVector& endPos,
 		uint8_t leftLanes = 1, uint8_t rightLanes = 1, float laneWidth = 4.0f);
 	void ClearCustomRoads();
+
+	// Thread-safe ingress for packet callbacks. Queued mutations are applied by
+	// Process() on the game thread, keeping the road containers single-threaded.
+	bool QueueConfigure(bool enabled, bool autoWarn, uint32_t warnIntervalMs);
+	bool QueueRegisterCustomRoadObject(uint32_t objectId, uint16_t modelId, const CVector& pos, const CVector& rot,
+		uint8_t leftLanes = 1, uint8_t rightLanes = 1, float width = 8.0f);
+	bool QueueRegisterCustomRoadSegment(const CVector& startPos, const CVector& endPos,
+		uint8_t leftLanes = 1, uint8_t rightLanes = 1, float laneWidth = 4.0f);
+	bool QueueClearCustomRoads();
+
 	size_t GetCustomRoadCount() const { return m_customSegments.size(); }
 	const CustomRoadSegment* GetCustomRoad(uint32_t id) const;
 	int32_t FindClosestCustomRoad(const CVector& pos, float maxRadius = 80.0f, float* outDist = nullptr) const;
@@ -214,6 +225,31 @@ private:
 	void BuildSpatialGrid();
 	void InitDefaultModelProfiles();
 	void AddCustomSegmentToGrid(uint32_t segIdx);
+	void ProcessPendingOperations();
+
+	enum class PendingOperationType : uint8_t {
+		Configure,
+		RegisterObject,
+		RegisterSegment,
+		ClearCustomRoads
+	};
+	struct PendingOperation {
+		PendingOperationType type = PendingOperationType::ClearCustomRoads;
+		bool enabled = true;
+		bool autoWarn = true;
+		uint32_t warnIntervalMs = 3000;
+		uint32_t objectId = 0;
+		uint16_t modelId = 0;
+		CVector position = { 0.0f, 0.0f, 0.0f };
+		CVector rotation = { 0.0f, 0.0f, 0.0f };
+		CVector endPosition = { 0.0f, 0.0f, 0.0f };
+		uint8_t leftLanes = 1;
+		uint8_t rightLanes = 1;
+		float width = 8.0f;
+	};
+
+	std::mutex m_pendingMutex;
+	std::vector<PendingOperation> m_pendingOperations;
 
 	std::vector<RoadNode> m_nodes;
 	std::vector<RoadNavi> m_navis;

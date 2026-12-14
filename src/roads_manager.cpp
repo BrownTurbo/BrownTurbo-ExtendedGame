@@ -640,6 +640,10 @@ bool RoadsManager::LoadFromEnginePaths()
 
 void RoadsManager::Shutdown()
 {
+	{
+		const std::lock_guard<std::mutex> lock(m_pendingMutex);
+		m_pendingOperations.clear();
+	}
 	m_nodes.clear();
 	m_navis.clear();
 	m_customSegments.clear();
@@ -654,6 +658,103 @@ void RoadsManager::Shutdown()
 	}
 	m_bLoaded = false;
 	ClientLog(LogLevel::Info, "RoadsManager: Shutdown complete.");
+}
+
+bool RoadsManager::QueueConfigure(bool enabled, bool autoWarn, uint32_t warnIntervalMs)
+{
+	PendingOperation operation;
+	operation.type = PendingOperationType::Configure;
+	operation.enabled = enabled;
+	operation.autoWarn = autoWarn;
+	operation.warnIntervalMs = warnIntervalMs;
+	const std::lock_guard<std::mutex> lock(m_pendingMutex);
+	if (m_pendingOperations.size() >= 2048) return false;
+	m_pendingOperations.push_back(operation);
+	return true;
+}
+
+bool RoadsManager::QueueRegisterCustomRoadObject(uint32_t objectId, uint16_t modelId, const CVector& pos, const CVector& rot,
+	uint8_t leftLanes, uint8_t rightLanes, float width)
+{
+	if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z) ||
+		!std::isfinite(rot.x) || !std::isfinite(rot.y) || !std::isfinite(rot.z) ||
+		!std::isfinite(width)) {
+		return false;
+	}
+
+	PendingOperation operation;
+	operation.type = PendingOperationType::RegisterObject;
+	operation.objectId = objectId;
+	operation.modelId = modelId;
+	operation.position = pos;
+	operation.rotation = rot;
+	operation.leftLanes = leftLanes;
+	operation.rightLanes = rightLanes;
+	operation.width = width;
+	const std::lock_guard<std::mutex> lock(m_pendingMutex);
+	if (m_pendingOperations.size() >= 2048) return false;
+	m_pendingOperations.push_back(operation);
+	return true;
+}
+
+bool RoadsManager::QueueRegisterCustomRoadSegment(const CVector& startPos, const CVector& endPos,
+	uint8_t leftLanes, uint8_t rightLanes, float laneWidth)
+{
+	if (!std::isfinite(startPos.x) || !std::isfinite(startPos.y) || !std::isfinite(startPos.z) ||
+		!std::isfinite(endPos.x) || !std::isfinite(endPos.y) || !std::isfinite(endPos.z) ||
+		!std::isfinite(laneWidth)) {
+		return false;
+	}
+
+	PendingOperation operation;
+	operation.type = PendingOperationType::RegisterSegment;
+	operation.position = startPos;
+	operation.endPosition = endPos;
+	operation.leftLanes = leftLanes;
+	operation.rightLanes = rightLanes;
+	operation.width = laneWidth;
+	const std::lock_guard<std::mutex> lock(m_pendingMutex);
+	if (m_pendingOperations.size() >= 2048) return false;
+	m_pendingOperations.push_back(operation);
+	return true;
+}
+
+bool RoadsManager::QueueClearCustomRoads()
+{
+	PendingOperation operation;
+	operation.type = PendingOperationType::ClearCustomRoads;
+	const std::lock_guard<std::mutex> lock(m_pendingMutex);
+	if (m_pendingOperations.size() >= 2048) return false;
+	m_pendingOperations.push_back(operation);
+	return true;
+}
+
+void RoadsManager::ProcessPendingOperations()
+{
+	std::vector<PendingOperation> pending;
+	{
+		const std::lock_guard<std::mutex> lock(m_pendingMutex);
+		pending.swap(m_pendingOperations);
+	}
+
+	for (const PendingOperation& operation : pending) {
+		switch (operation.type) {
+		case PendingOperationType::Configure:
+			Configure(operation.enabled, operation.autoWarn, operation.warnIntervalMs);
+			break;
+		case PendingOperationType::RegisterObject:
+			RegisterCustomRoadObject(operation.objectId, operation.modelId, operation.position, operation.rotation,
+				operation.leftLanes, operation.rightLanes, operation.width);
+			break;
+		case PendingOperationType::RegisterSegment:
+			RegisterCustomRoadSegment(operation.position, operation.endPosition,
+				operation.leftLanes, operation.rightLanes, operation.width);
+			break;
+		case PendingOperationType::ClearCustomRoads:
+			ClearCustomRoads();
+			break;
+		}
+	}
 }
 
 void RoadsManager::InitDefaultModelProfiles()
@@ -1647,6 +1748,7 @@ RoadSideResult RoadsManager::CheckVehicle(CVehicle* pVehicle) const
 
 void RoadsManager::Process()
 {
+	ProcessPendingOperations();
 	if (!m_bEnabled)
 		return;
 

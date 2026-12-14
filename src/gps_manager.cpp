@@ -17,12 +17,113 @@
 #include <common.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <format>
+#include <limits>
 
 using RadarOverlay_t = void(__cdecl*)(bool inMenu);
 static RadarOverlay_t s_origRadarOverlay = nullptr;
 static RadarOverlay_t s_origMenuMapOverlay = nullptr;
+
+namespace {
+struct RelativeCallHook {
+	uintptr_t address = 0;
+	void* detour = nullptr;
+	std::array<uint8_t, 5> originalBytes{};
+	void* originalTarget = nullptr;
+	bool installed = false;
+};
+
+RelativeCallHook s_radarCallHook{ 0x5869BF };
+RelativeCallHook s_menuCallHook{ 0x5759E4 };
+
+bool InstallRelativeCallHook(RelativeCallHook& hook, void* detour, void*& originalTarget)
+{
+	if (hook.installed) {
+		originalTarget = hook.originalTarget;
+		return originalTarget != nullptr;
+	}
+
+	auto* callSite = reinterpret_cast<uint8_t*>(hook.address);
+	if (*callSite != 0xE8) {
+		ClientLog(LogLevel::Warning, std::format("GPSManager: expected CALL opcode at 0x{:X}; hook not installed.", hook.address));
+		return false;
+	}
+
+	int32_t oldRelative = 0;
+	std::memcpy(&oldRelative, callSite + 1, sizeof(oldRelative));
+	const uintptr_t oldTarget = reinterpret_cast<uintptr_t>(callSite + 5) + static_cast<intptr_t>(oldRelative);
+	if (oldTarget == reinterpret_cast<uintptr_t>(detour)) {
+		ClientLog(LogLevel::Warning, std::format("GPSManager: call at 0x{:X} already points to this detour, but original bytes are unavailable.", hook.address));
+		return false;
+	}
+
+	const intptr_t relative = reinterpret_cast<intptr_t>(detour) - reinterpret_cast<intptr_t>(callSite + 5);
+	if (relative < std::numeric_limits<int32_t>::min() || relative > std::numeric_limits<int32_t>::max()) {
+		ClientLog(LogLevel::Error, std::format("GPSManager: detour is outside rel32 range for call at 0x{:X}.", hook.address));
+		return false;
+	}
+
+	DWORD oldProtect = 0;
+	if (!VirtualProtect(callSite, 5, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+		ClientLog(LogLevel::Error, std::format("GPSManager: VirtualProtect failed at 0x{:X} (error={}).", hook.address, GetLastError()));
+		return false;
+	}
+
+	std::memcpy(hook.originalBytes.data(), callSite, hook.originalBytes.size());
+	const uint8_t opcode = 0xE8;
+	const int32_t newRelative = static_cast<int32_t>(relative);
+	std::memcpy(callSite, &opcode, sizeof(opcode));
+	std::memcpy(callSite + 1, &newRelative, sizeof(newRelative));
+	FlushInstructionCache(GetCurrentProcess(), callSite, 5);
+	DWORD ignored = 0;
+	VirtualProtect(callSite, 5, oldProtect, &ignored);
+
+	hook.detour = detour;
+	hook.originalTarget = reinterpret_cast<void*>(oldTarget);
+	hook.installed = true;
+	originalTarget = hook.originalTarget;
+	return true;
+}
+
+void RemoveRelativeCallHook(RelativeCallHook& hook)
+{
+	if (!hook.installed) {
+		return;
+	}
+
+	auto* callSite = reinterpret_cast<uint8_t*>(hook.address);
+	bool stillOurs = false;
+	if (*callSite == 0xE8) {
+		int32_t currentRelative = 0;
+		std::memcpy(&currentRelative, callSite + 1, sizeof(currentRelative));
+		const uintptr_t currentTarget = reinterpret_cast<uintptr_t>(callSite + 5) + static_cast<intptr_t>(currentRelative);
+		stillOurs = currentTarget == reinterpret_cast<uintptr_t>(hook.detour);
+	}
+
+	if (stillOurs) {
+		DWORD oldProtect = 0;
+		if (VirtualProtect(callSite, 5, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+			std::memcpy(callSite, hook.originalBytes.data(), hook.originalBytes.size());
+			FlushInstructionCache(GetCurrentProcess(), callSite, 5);
+			DWORD ignored = 0;
+			VirtualProtect(callSite, 5, oldProtect, &ignored);
+		} else {
+			ClientLog(LogLevel::Error, std::format("GPSManager: failed to restore call at 0x{:X} (error={}); retaining saved bytes for a later retry.", hook.address, GetLastError()));
+			return;
+		}
+	} else {
+		ClientLog(LogLevel::Warning, std::format("GPSManager: call at 0x{:X} no longer points to our detour; leaving it untouched.", hook.address));
+	}
+
+	hook.installed = false;
+	hook.detour = nullptr;
+	hook.originalTarget = nullptr;
+	hook.originalBytes.fill(0);
+}
+}
 
 static void __cdecl Hooked_RadarOverlay(bool inMenu)
 {
@@ -59,46 +160,28 @@ bool GPSManager::Initialize()
 
 void GPSManager::InstallRadarHooks()
 {
-	// 1. Hook 0x5869BF (HUD minimap gang overlay call inside CRadar::DrawRadarMap)
-	uint8_t* pRadarCall = reinterpret_cast<uint8_t*>(0x5869BF);
-	if (*pRadarCall == 0xE8) {
-		int32_t curRel = *reinterpret_cast<int32_t*>(pRadarCall + 1);
-		uintptr_t curDest = reinterpret_cast<uintptr_t>(pRadarCall + 5 + curRel);
-		if (curDest != reinterpret_cast<uintptr_t>(&Hooked_RadarOverlay)) {
-			s_origRadarOverlay = reinterpret_cast<RadarOverlay_t>(curDest);
-			DWORD oldProtect = 0;
-			if (VirtualProtect(pRadarCall, 5, PAGE_EXECUTE_READWRITE, &oldProtect)) {
-				int32_t newRel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&Hooked_RadarOverlay) - (reinterpret_cast<uintptr_t>(pRadarCall) + 5));
-				*reinterpret_cast<int32_t*>(pRadarCall + 1) = newRel;
-				VirtualProtect(pRadarCall, 5, oldProtect, &oldProtect);
-				ClientLog(LogLevel::Info, std::format("GPSManager: Installed RadarOverlay hook at 0x5869BF (target=0x{:X})", curDest));
-			}
-		}
+	void* originalRadar = nullptr;
+	if (InstallRelativeCallHook(s_radarCallHook, reinterpret_cast<void*>(&Hooked_RadarOverlay), originalRadar)) {
+		s_origRadarOverlay = reinterpret_cast<RadarOverlay_t>(originalRadar);
+		ClientLog(LogLevel::Info, std::format("GPSManager: Installed RadarOverlay hook at 0x{:X} (target=0x{:X})", s_radarCallHook.address, reinterpret_cast<uintptr_t>(originalRadar)));
 	}
 
-	// 2. Hook 0x5759E4 (Pause menu map gang overlay call inside CMenuManager::PrintMap)
-	uint8_t* pMenuCall = reinterpret_cast<uint8_t*>(0x5759E4);
-	if (*pMenuCall == 0xE8) {
-		int32_t curRel = *reinterpret_cast<int32_t*>(pMenuCall + 1);
-		uintptr_t curDest = reinterpret_cast<uintptr_t>(pMenuCall + 5 + curRel);
-		if (curDest != reinterpret_cast<uintptr_t>(&Hooked_MenuMapOverlay)) {
-			s_origMenuMapOverlay = reinterpret_cast<RadarOverlay_t>(curDest);
-			DWORD oldProtect = 0;
-			if (VirtualProtect(pMenuCall, 5, PAGE_EXECUTE_READWRITE, &oldProtect)) {
-				int32_t newRel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&Hooked_MenuMapOverlay) - (reinterpret_cast<uintptr_t>(pMenuCall) + 5));
-				*reinterpret_cast<int32_t*>(pMenuCall + 1) = newRel;
-				VirtualProtect(pMenuCall, 5, oldProtect, &oldProtect);
-				ClientLog(LogLevel::Info, std::format("GPSManager: Installed MenuMapOverlay hook at 0x5759E4 (target=0x{:X})", curDest));
-			}
-		}
+	void* originalMenu = nullptr;
+	if (InstallRelativeCallHook(s_menuCallHook, reinterpret_cast<void*>(&Hooked_MenuMapOverlay), originalMenu)) {
+		s_origMenuMapOverlay = reinterpret_cast<RadarOverlay_t>(originalMenu);
+		ClientLog(LogLevel::Info, std::format("GPSManager: Installed MenuMapOverlay hook at 0x{:X} (target=0x{:X})", s_menuCallHook.address, reinterpret_cast<uintptr_t>(originalMenu)));
 	}
 }
 
 void GPSManager::Shutdown()
 {
 	CancelDestination();
+	RemoveRelativeCallHook(s_menuCallHook);
+	RemoveRelativeCallHook(s_radarCallHook);
+	if (!s_radarCallHook.installed) s_origRadarOverlay = nullptr;
+	if (!s_menuCallHook.installed) s_origMenuMapOverlay = nullptr;
 	m_bInitialized = false;
-	ClientLog(LogLevel::Info, "GPSManager: Shutdown complete.");
+	ClientLog(LogLevel::Info, "GPSManager: Shutdown complete; radar call sites restored when still owned by this plugin.");
 }
 
 int32_t GPSManager::FindClosestGpsNode(const CVector& pos, float maxRadius, CVector* outNodePos) const

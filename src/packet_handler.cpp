@@ -531,8 +531,11 @@ bool OnReceivePacket(Packet* p)
 			ClientLog(LogLevel::Warning, "Malformed client progress bar create packet");
 			break;
 		}
-		if (bs.GetNumberOfUnreadBits() >= 8) {
-			ReadPacketString(bs, config.label, 63);
+		if (bs.GetNumberOfUnreadBits() > 0) {
+			if (bs.GetNumberOfUnreadBits() < 8 || !ReadPacketString(bs, config.label, 63)) {
+				ClientLog(LogLevel::Warning, "Malformed client progress bar label string in CREATE packet");
+				break;
+			}
 		}
 		config.visible = barVisible != 0;
 		config.flags = flags;
@@ -609,6 +612,7 @@ bool OnReceivePacket(Packet* p)
 
 		RakNet::BitStream reply;
 		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_PACKET_ID));
+		reply.Write(static_cast<uint16_t>(CJ_LOCAL_PLAYER_ID));
 		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_ACTION_PBAR_RESP));
 		reply.Write(barId);
 		reply.Write(static_cast<uint8_t>(valid ? 1 : 0));
@@ -1115,7 +1119,9 @@ bool OnReceivePacket(Packet* p)
 		if (bs.Read(enable)) {
 			bs.Read(autoWarn);
 			bs.Read(warnInterval);
-			RoadsManager::Instance().Configure(enable != 0, autoWarn != 0, warnInterval);
+			if (!RoadsManager::Instance().QueueConfigure(enable != 0, autoWarn != 0, warnInterval)) {
+				ClientLog(LogLevel::Warning, "RoadsManager: pending-operation queue is full; dropped road configuration update.");
+			}
 			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_ROAD_CHECK: enable={}, autoWarn={}, interval={}ms", enable, autoWarn, warnInterval));
 		}
 		break;
@@ -1132,8 +1138,10 @@ bool OnReceivePacket(Packet* p)
 			bs.Read(leftLanes);
 			bs.Read(rightLanes);
 			bs.Read(width);
-			RoadsManager::Instance().RegisterCustomRoadObject(
-				objectId, modelId, CVector(x, y, z), CVector(rx, ry, rz), leftLanes, rightLanes, width);
+			if (!RoadsManager::Instance().QueueRegisterCustomRoadObject(
+				objectId, modelId, CVector(x, y, z), CVector(rx, ry, rz), leftLanes, rightLanes, width)) {
+				ClientLog(LogLevel::Warning, "RoadsManager: rejected or dropped custom road object update.");
+			}
 			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_OBJECT: objId={}, modelId={}, pos=({:.1f}, {:.1f}, {:.1f})", objectId, modelId, x, y, z));
 		}
 		break;
@@ -1148,15 +1156,19 @@ bool OnReceivePacket(Packet* p)
 			bs.Read(leftLanes);
 			bs.Read(rightLanes);
 			bs.Read(laneWidth);
-			RoadsManager::Instance().RegisterCustomRoadSegment(
-				CVector(sx, sy, sz), CVector(ex, ey, ez), leftLanes, rightLanes, laneWidth);
+			if (!RoadsManager::Instance().QueueRegisterCustomRoadSegment(
+				CVector(sx, sy, sz), CVector(ex, ey, ez), leftLanes, rightLanes, laneWidth)) {
+				ClientLog(LogLevel::Warning, "RoadsManager: rejected or dropped custom road segment update.");
+			}
 			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_SEGMENT: start=({:.1f}, {:.1f}, {:.1f}), end=({:.1f}, {:.1f}, {:.1f})", sx, sy, sz, ex, ey, ez));
 		}
 		break;
 	}
 
 	case EXTENDEDGAME_ACTION_CLEAR_CUSTOM_ROADS: {
-		RoadsManager::Instance().ClearCustomRoads();
+		if (!RoadsManager::Instance().QueueClearCustomRoads()) {
+			ClientLog(LogLevel::Warning, "RoadsManager: pending-operation queue is full; dropped clear-custom-roads request.");
+		}
 		ClientLog(LogLevel::Info, "EXTENDEDGAME_ACTION_CLEAR_CUSTOM_ROADS received");
 		break;
 	}

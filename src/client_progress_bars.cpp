@@ -80,10 +80,8 @@ namespace {
 			if ((bar.flags & FLAG_AUTOFILL) && std::isfinite(bar.autoFillRate) && bar.autoFillRate != 0.0f && span > 0.0f) {
 				bar.value += bar.autoFillRate * dt;
 				if (bar.autoFillLoop) {
-					while (bar.value > bar.maxValue) {
-						bar.value -= span;
-					}
-					while (bar.value < rangeMin) {
+					bar.value = rangeMin + std::fmod(bar.value - rangeMin, span);
+					if (bar.value < rangeMin) {
 						bar.value += span;
 					}
 				} else {
@@ -220,8 +218,8 @@ namespace {
 
 		float thicknessX = (bar.radialThickness > 0.0f) ? (bar.radialThickness * scaleX) : (trackOuterRx * 0.30f);
 		float thicknessY = (bar.radialThickness > 0.0f) ? (bar.radialThickness * scaleY) : (trackOuterRy * 0.30f);
-		thicknessX = std::clamp(thicknessX, 1.0f, trackOuterRx);
-		thicknessY = std::clamp(thicknessY, 1.0f, trackOuterRy);
+		thicknessX = std::min(std::max(thicknessX, 1.0f), trackOuterRx);
+		thicknessY = std::min(std::max(thicknessY, 1.0f), trackOuterRy);
 
 		const float trackInnerRx = std::max(0.0f, trackOuterRx - thicknessX);
 		const float trackInnerRy = std::max(0.0f, trackOuterRy - thicknessY);
@@ -632,7 +630,7 @@ bool Destroy(uint8_t barId)
 
 bool SetLabel(uint8_t barId, const std::string& label, uint32_t color, float scale, uint8_t align)
 {
-	if (barId >= g_Bars.size() || label.size() > 63 || !std::isfinite(scale) || scale < 0.0f || align > ALIGN_RIGHT) {
+	if (barId >= g_Bars.size() || label.size() > 63 || !std::isfinite(scale) || scale < 0.0f || scale > 3.0f || align > ALIGN_RIGHT) {
 		return false;
 	}
 
@@ -673,7 +671,7 @@ bool SetLabelText(uint8_t barId, const std::string& label)
 
 bool SetLabelStyle(uint8_t barId, uint32_t color, float scale, uint8_t align)
 {
-	if (barId >= g_Bars.size() || !std::isfinite(scale) || scale < 0.0f || align > ALIGN_RIGHT) {
+	if (barId >= g_Bars.size() || !std::isfinite(scale) || scale < 0.0f || scale > 3.0f || align > ALIGN_RIGHT) {
 		return false;
 	}
 
@@ -737,7 +735,7 @@ bool SetRadial(uint8_t barId, bool enable, bool clockwise, float thickness, floa
 
 bool SetAutoFill(uint8_t barId, bool enable, bool loop, float ratePerSecond)
 {
-	if (barId >= g_Bars.size() || !std::isfinite(ratePerSecond)) {
+	if (barId >= g_Bars.size() || !std::isfinite(ratePerSecond) || std::fabs(ratePerSecond) > 1.0e6f) {
 		return false;
 	}
 
@@ -758,7 +756,7 @@ bool SetAutoFill(uint8_t barId, bool enable, bool loop, float ratePerSecond)
 
 bool SetBlink(uint8_t barId, bool enable, float intervalSeconds, float threshold)
 {
-	if (barId >= g_Bars.size() || !std::isfinite(intervalSeconds) || intervalSeconds <= 0.0f || !std::isfinite(threshold)) {
+	if (barId >= g_Bars.size() || !std::isfinite(intervalSeconds) || intervalSeconds < 0.34f || !std::isfinite(threshold)) {
 		return false;
 	}
 
@@ -814,7 +812,8 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 
 	const std::lock_guard<std::mutex> lock(g_BarsMutex);
 	BarState& bar = g_Bars[barId];
-	if (!bar.active || (!(flags & FLAG_CUSTOM_RANGE) && bar.maxValue <= 0.0f)) {
+	const float newRangeMin = (flags & FLAG_CUSTOM_RANGE) ? bar.minValue : 0.0f;
+	if (!bar.active || !(bar.maxValue > newRangeMin)) {
 		return false;
 	}
 	bar.direction = direction;
@@ -822,7 +821,10 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 	bar.backgroundColor = bgColor;
 	bar.borderColor = borderColor;
 	bar.borderSize = borderSize;
-	bar.flags = flags;
+	constexpr uint8_t kPreservedFeatureFlags = FLAG_LABEL | FLAG_GRADIENT | FLAG_AUTOFILL | FLAG_BLINK;
+	bar.flags = (bar.flags & kPreservedFeatureFlags) | (flags & ~kPreservedFeatureFlags);
+	bar.value = std::clamp(bar.value, newRangeMin, bar.maxValue);
+	bar.displayValue = std::clamp(bar.displayValue, newRangeMin, bar.maxValue);
 	NormalizeRadialFlags(bar);
 	const float rangeMin = RangeMin(bar);
 	bar.value = std::clamp(bar.value, rangeMin, bar.maxValue);
