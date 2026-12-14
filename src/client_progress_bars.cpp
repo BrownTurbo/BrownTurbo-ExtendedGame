@@ -340,6 +340,7 @@ namespace {
 
 		CFont::SetBackground(false, false);
 		CFont::SetProportional(true);
+		CFont::SetSlant(0.0f);
 		CFont::SetJustify(false);
 		CFont::SetFontStyle(FONT_SUBTITLES);
 		CFont::SetEdge(1);

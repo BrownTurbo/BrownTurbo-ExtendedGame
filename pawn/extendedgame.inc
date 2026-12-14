@@ -3010,9 +3010,9 @@ static stock EXTGAME::ClientPBarLabel[MAX_PLAYERS][MAX_CLIENT_PROGRESS_BARS][64]
 static stock EXTGAME::ResetClientPBars(playerid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS) return;
     for (new ProgressBar:i = 0; i < MAX_CLIENT_PROGRESS_BARS; i++) {
-        EXTGAME::ClientPBar[playerid][i][ePBarActive] = false;
-        EXTGAME::ClientPBar[playerid][i][ePBarVisible] = false;
-        EXTGAME::ClientPBarLabel[playerid][i][0] = EOS;
+        EXTGAME::ClientPBar[playerid][_:i][ePBarActive] = false;
+        EXTGAME::ClientPBar[playerid][_:i][ePBarVisible] = false;
+        EXTGAME::ClientPBarLabel[playerid][_:i][0] = EOS;
     }
 }
 
@@ -4119,11 +4119,6 @@ stock bool:EXTGAME_IsFiniteFloat(Float:value) {
  * Configures text label rendering on a progress bar.
  * Supports tokens: {val}, {max}, {min}, {pct}. Pass "" to disable label rendering.
  */
-// IEEE-754 exponent 0xFF denotes NaN or infinity. Pawn's tag cast preserves
-// the underlying 32-bit float representation, allowing protocol-side validation.
-stock bool:EXTGAME_IsFiniteFloat(Float:value) {
-    return ((_:value & 0x7F800000) != 0x7F800000);
-}
 stock SetProgressBarLabel(playerid, ProgressBar:barid, const label[], colour = 0xFFFFFFFF,
     Float:scale = 0.0, align = CLIENT_PROGRESS_BAR_ALIGN_CENTER) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
@@ -4162,7 +4157,7 @@ stock SetProgressBarLabelStyle(playerid, ProgressBar:barid, colour = 0xFFFFFFFF,
     Float:scale = 0.0, align = CLIENT_PROGRESS_BAR_ALIGN_CENTER) {
     if (playerid < 0 || playerid >= MAX_PLAYERS || !IsPlayerConnected(playerid) || !EXTGAME::PlayerHasPlugin[playerid]) return 0;
     if (_:barid < 0 || _:barid >= MAX_CLIENT_PROGRESS_BARS) return 0;
-    if (scale < 0.0 || scale > 3.0 || align < CLIENT_PROGRESS_BAR_ALIGN_CENTER || align > CLIENT_PROGRESS_BAR_ALIGN_RIGHT) return 0;
+    if (!EXTGAME_IsFiniteFloat(scale) || scale < 0.0 || scale > 3.0 || align < CLIENT_PROGRESS_BAR_ALIGN_CENTER || align > CLIENT_PROGRESS_BAR_ALIGN_RIGHT) return 0;
 
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
@@ -4501,7 +4496,7 @@ stock RequestProgressBarStyle(playerid, ProgressBar:barid) {
     return 1;
 }
 
-forward OnPlayerProgressBarStyle(playerid, ProgressBar:barid, bool:valid, bool:visible, direction, colour, fillColourEnd, backgroundColour, borderColour, Float:borderSize, flags, labelColour, Float:labelScale, labelAlign, Float:x, Float:y, Float:width, Float:height, Float:value, Float:displayValue, Float:maxValue, Float:minValue, const label[]);
+forward OnPlayerProgressBarStyle(playerid, ProgressBar:barid, bool:valid, bool:visible, direction, colour, fillColourEnd, backgroundColour, borderColour, Float:borderSize, flags, labelColour, Float:labelScale, labelAlign, Float:x, Float:y, Float:width, Float:height, Float:value, Float:displayValue, Float:maxValue, Float:minValue, Float:radialThickness, Float:radialStartAngle, bool:radialClockwise, Float:autoFillRate, bool:autoFillLoop, Float:blinkInterval, Float:blinkThreshold, const label[]);
 
 /*
  * =============================================================================

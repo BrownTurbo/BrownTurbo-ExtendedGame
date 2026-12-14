@@ -244,22 +244,14 @@ endfunction()
 force_dynamic_runtime_on_all_targets(${CMAKE_CURRENT_SOURCE_DIR})
 
 if(DEFINED WIN32)
-    if (CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-        set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-windows/debug/bin")
-    else()
-        set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-windows/bin")
-    endif()
+    set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-windows/$<IF:$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>,debug/bin,bin>")
 else()
-    if (CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-        set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-linux/debug/bin")
-    else()
-        set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-linux/bin")
-    endif()
+    set(DLL_TRGT "${CMAKE_SOURCE_DIR}/vcpkg_installed/x86-linux/$<IF:$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>,debug/bin,bin>")
 endif()
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND}
         "-DTRGT=${DLL_TRGT}"
-        "-DDEST=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        "-DDEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>"
         -P "${CMAKE_SOURCE_DIR}/CopyRuntimeDlls.cmake"
     COMMAND_EXPAND_LISTS
     VERBATIM
