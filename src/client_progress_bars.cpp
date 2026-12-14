@@ -710,7 +710,7 @@ bool SetGradient(uint8_t barId, bool enable, uint32_t startColor, uint32_t endCo
 
 bool SetRadial(uint8_t barId, bool enable, bool clockwise, float thickness, float startAngleDeg)
 {
-	if (barId >= g_Bars.size() || !std::isfinite(thickness) || thickness < 0.0f || !std::isfinite(startAngleDeg)) {
+	if (barId >= g_Bars.size() || !std::isfinite(thickness) || thickness < 0.0f || thickness > 320.0f || !std::isfinite(startAngleDeg)) {
 		return false;
 	}
 
@@ -822,10 +822,10 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 	bar.backgroundColor = bgColor;
 	bar.borderColor = borderColor;
 	bar.borderSize = borderSize;
-	constexpr uint8_t kPreservedFeatureFlags = FLAG_LABEL | FLAG_GRADIENT | FLAG_AUTOFILL | FLAG_BLINK;
+    constexpr uint8_t kPreservedFeatureFlags = FLAG_LABEL | FLAG_GRADIENT | FLAG_AUTOFILL | FLAG_BLINK;
 	bar.flags = (bar.flags & kPreservedFeatureFlags) | (flags & ~kPreservedFeatureFlags);
-	bar.value = std::clamp(bar.value, newRangeMin, bar.maxValue);
-	bar.displayValue = std::clamp(bar.displayValue, newRangeMin, bar.maxValue);
+	//bar.value = std::clamp(bar.value, newRangeMin, bar.maxValue);
+	//bar.displayValue = std::clamp(bar.displayValue, newRangeMin, bar.maxValue);
 	NormalizeRadialFlags(bar);
 	const float rangeMin = RangeMin(bar);
 	bar.value = std::clamp(bar.value, rangeMin, bar.maxValue);

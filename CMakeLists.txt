@@ -204,12 +204,16 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${SAMPAPI_DIR}/include/sampap
 target_include_directories(${PROJECT_NAME} PRIVATE ${RAKHOOK_DIR}/lib/minhook/include)
 target_include_directories(${PROJECT_NAME} PRIVATE ${RAKHOOK_DIR}/include)
 
+find_package(OpenSSL REQUIRED)
+
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d9
 	minhook
     sampapi
     rakhook
 	trickedTargets
+    OpenSSL::SSL
+    OpenSSL::Crypto
 )
 
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD

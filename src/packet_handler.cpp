@@ -635,6 +635,13 @@ bool OnReceivePacket(Packet* p)
 		reply.Write(displayValue);
 		reply.Write(cfg.maxValue);
 		reply.Write(cfg.minValue);
+		reply.Write(cfg.radialThickness);
+		reply.Write(cfg.radialStartAngle);
+		reply.Write(static_cast<uint8_t>(cfg.radialClockwise ? 1 : 0));
+		reply.Write(cfg.autoFillRate);
+		reply.Write(static_cast<uint8_t>(cfg.autoFillLoop ? 1 : 0));
+		reply.Write(cfg.blinkInterval);
+		reply.Write(cfg.blinkThreshold);
 		const uint8_t labelLen = static_cast<uint8_t>(std::min<size_t>(cfg.label.size(), 63));
 		reply.Write(labelLen);
 		if (labelLen > 0) {
