@@ -675,7 +675,6 @@ See [`pawn/extendedgame_example.pwn`](pawn/extendedgame_example.pwn) for a compl
 ## Building from Source
 
 ### Prerequisites
-- Windows OS
 - CMake (>= 3.23)
 - Visual Studio 2022 / 2026 Build Tools (with C++ Desktop workload and x86 compiler)
 
