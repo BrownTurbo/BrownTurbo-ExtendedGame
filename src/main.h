@@ -41,8 +41,8 @@ private:
 
 	HMODULE m_hModule = nullptr;
 	HANDLE m_hBootstrapThread = nullptr;
-	std::atomic_bool m_bStopRequested{ false };
-	std::atomic_bool m_bRakHookReady{ false };
+	std::atomic_bool m_bStopRequested { false };
+	std::atomic_bool m_bRakHookReady { false };
 	bool m_bEventHooked = false;
 	bool m_bGameSystemsInitializationAttempted = false;
 	bool m_bModel0HookInstalled = false;
@@ -53,7 +53,7 @@ private:
 	bool m_bWaterZonesInitialized = false;
 	bool m_bRoadsInitialized = false;
 	bool m_bGPSInitialized = false;
-	std::atomic_bool m_bAudioInitialized{ false };
+	std::atomic_bool m_bAudioInitialized { false };
 	bool m_bPacketHandlerInitialized = false;
 	bool m_bRakHookInitialized = false;
 };

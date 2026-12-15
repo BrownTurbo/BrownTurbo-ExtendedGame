@@ -822,10 +822,10 @@ bool SetStyle(uint8_t barId, uint8_t direction, uint32_t fillColor, uint32_t bgC
 	bar.backgroundColor = bgColor;
 	bar.borderColor = borderColor;
 	bar.borderSize = borderSize;
-    constexpr uint8_t kPreservedFeatureFlags = FLAG_LABEL | FLAG_GRADIENT | FLAG_AUTOFILL | FLAG_BLINK;
+	constexpr uint8_t kPreservedFeatureFlags = FLAG_LABEL | FLAG_GRADIENT | FLAG_AUTOFILL | FLAG_BLINK;
 	bar.flags = (bar.flags & kPreservedFeatureFlags) | (flags & ~kPreservedFeatureFlags);
-	//bar.value = std::clamp(bar.value, newRangeMin, bar.maxValue);
-	//bar.displayValue = std::clamp(bar.displayValue, newRangeMin, bar.maxValue);
+	// bar.value = std::clamp(bar.value, newRangeMin, bar.maxValue);
+	// bar.displayValue = std::clamp(bar.displayValue, newRangeMin, bar.maxValue);
 	NormalizeRadialFlags(bar);
 	const float rangeMin = RangeMin(bar);
 	bar.value = std::clamp(bar.value, rangeMin, bar.maxValue);

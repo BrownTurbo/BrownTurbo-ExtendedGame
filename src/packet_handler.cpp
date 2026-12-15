@@ -1146,7 +1146,7 @@ bool OnReceivePacket(Packet* p)
 			bs.Read(rightLanes);
 			bs.Read(width);
 			if (!RoadsManager::Instance().QueueRegisterCustomRoadObject(
-				objectId, modelId, CVector(x, y, z), CVector(rx, ry, rz), leftLanes, rightLanes, width)) {
+					objectId, modelId, CVector(x, y, z), CVector(rx, ry, rz), leftLanes, rightLanes, width)) {
 				ClientLog(LogLevel::Warning, "RoadsManager: rejected or dropped custom road object update.");
 			}
 			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_OBJECT: objId={}, modelId={}, pos=({:.1f}, {:.1f}, {:.1f})", objectId, modelId, x, y, z));
@@ -1164,7 +1164,7 @@ bool OnReceivePacket(Packet* p)
 			bs.Read(rightLanes);
 			bs.Read(laneWidth);
 			if (!RoadsManager::Instance().QueueRegisterCustomRoadSegment(
-				CVector(sx, sy, sz), CVector(ex, ey, ez), leftLanes, rightLanes, laneWidth)) {
+					CVector(sx, sy, sz), CVector(ex, ey, ez), leftLanes, rightLanes, laneWidth)) {
 				ClientLog(LogLevel::Warning, "RoadsManager: rejected or dropped custom road segment update.");
 			}
 			ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_REGISTER_ROAD_SEGMENT: start=({:.1f}, {:.1f}, {:.1f}), end=({:.1f}, {:.1f}, {:.1f})", sx, sy, sz, ex, ey, ez));

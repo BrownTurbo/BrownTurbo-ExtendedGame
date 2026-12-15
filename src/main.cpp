@@ -65,9 +65,9 @@ bool ExtendedGamePlugin::StartBootstrap(HMODULE hModule)
 	// intentionally not hot-unloadable; it remains resident until process exit.
 	HMODULE pinnedModule = nullptr;
 	if (!GetModuleHandleExW(
-		GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-		reinterpret_cast<LPCWSTR>(&BootstrapThreadProc),
-		&pinnedModule)) {
+			GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+			reinterpret_cast<LPCWSTR>(&BootstrapThreadProc),
+			&pinnedModule)) {
 		OutputDebugStringW(L"BrownTurbo-ExtendedGame: failed to pin module; refusing to start.\n");
 		return false;
 	}
@@ -124,8 +124,7 @@ void ExtendedGamePlugin::InitializeRakHookThread()
 {
 	ClientLog(LogLevel::Info, "InitializeRakHookThread started, waiting for RakHook readiness...");
 
-	while (!m_bStopRequested.load(std::memory_order_acquire) &&
-		!m_bRakHookReady.load(std::memory_order_acquire)) {
+	while (!m_bStopRequested.load(std::memory_order_acquire) && !m_bRakHookReady.load(std::memory_order_acquire)) {
 		if (IsSampLoaded() && IsGameInitialized()) {
 			if (rakhook::initialize()) {
 				m_bRakHookInitialized = true;
@@ -165,17 +164,12 @@ void ExtendedGamePlugin::InitializeGameSystems()
 	m_bRoadsInitialized = RoadsManager::Instance().Initialize();
 	m_bGPSInitialized = GPSManager::Instance().Initialize();
 
-	m_bModel0HookInstalled = m_bCJInitialized && m_bGameExtensionsInitialized &&
-		m_bProgressBarsInitialized && m_bTextDrawRotationInitialized &&
-		m_bWaterZonesInitialized && m_bRoadsInitialized && m_bGPSInitialized;
+	m_bModel0HookInstalled = m_bCJInitialized && m_bGameExtensionsInitialized && m_bProgressBarsInitialized && m_bTextDrawRotationInitialized && m_bWaterZonesInitialized && m_bRoadsInitialized && m_bGPSInitialized;
 
 	if (m_bModel0HookInstalled) {
 		ClientLog(LogLevel::Info, "Game-thread initialization completed for CJ, gameplay extensions, progress bars, textdraw rotation, water zones, roads, and GPS.");
 	} else {
-		ClientLog(LogLevel::Error, std::format(
-			"Partial game subsystem initialization: CJ={}, GameExtensions={}, ProgressBars={}, TextDrawRotation={}, WaterZones={}, Roads={}, GPS={}",
-			m_bCJInitialized, m_bGameExtensionsInitialized, m_bProgressBarsInitialized,
-			m_bTextDrawRotationInitialized, m_bWaterZonesInitialized, m_bRoadsInitialized, m_bGPSInitialized));
+		ClientLog(LogLevel::Error, std::format("Partial game subsystem initialization: CJ={}, GameExtensions={}, ProgressBars={}, TextDrawRotation={}, WaterZones={}, Roads={}, GPS={}", m_bCJInitialized, m_bGameExtensionsInitialized, m_bProgressBarsInitialized, m_bTextDrawRotationInitialized, m_bWaterZonesInitialized, m_bRoadsInitialized, m_bGPSInitialized));
 	}
 }
 
@@ -189,16 +183,23 @@ void ExtendedGamePlugin::OnGameProcess()
 		CJManager::EnsureClothesSystemInitialized();
 	}
 
-	if (m_bGameExtensionsInitialized) GameExtensions::Process();
-	if (m_bAudioInitialized.load(std::memory_order_acquire)) ClientAudioStreams::Process();
-	if (m_bTextDrawRotationInitialized) TextDrawRotation::Process();
-	if (m_bWaterZonesInitialized) WaterZones::Process();
-	if (m_bRoadsInitialized) RoadsManager::Instance().Process();
-	if (m_bGPSInitialized) GPSManager::Instance().Process();
+	if (m_bGameExtensionsInitialized)
+		GameExtensions::Process();
+	if (m_bAudioInitialized.load(std::memory_order_acquire))
+		ClientAudioStreams::Process();
+	if (m_bTextDrawRotationInitialized)
+		TextDrawRotation::Process();
+	if (m_bWaterZonesInitialized)
+		WaterZones::Process();
+	if (m_bRoadsInitialized)
+		RoadsManager::Instance().Process();
+	if (m_bGPSInitialized)
+		GPSManager::Instance().Process();
 
 	if (m_bRakHookReady.load(std::memory_order_acquire)) {
 		PacketHandler::Process();
-		if (m_bCJInitialized) CJManager::Process();
+		if (m_bCJInitialized)
+			CJManager::Process();
 	}
 }
 

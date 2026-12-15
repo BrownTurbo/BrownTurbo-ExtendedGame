@@ -31,13 +31,13 @@ namespace {
 struct RelativeCallHook {
 	uintptr_t address = 0;
 	void* detour = nullptr;
-	std::array<uint8_t, 5> originalBytes{};
+	std::array<uint8_t, 5> originalBytes {};
 	void* originalTarget = nullptr;
 	bool installed = false;
 };
 
-RelativeCallHook s_radarCallHook{ 0x5869BF };
-RelativeCallHook s_menuCallHook{ 0x5759E4 };
+RelativeCallHook s_radarCallHook { 0x5869BF };
+RelativeCallHook s_menuCallHook { 0x5759E4 };
 
 bool InstallRelativeCallHook(RelativeCallHook& hook, void* detour, void*& originalTarget)
 {
@@ -178,8 +178,10 @@ void GPSManager::Shutdown()
 	CancelDestination();
 	RemoveRelativeCallHook(s_menuCallHook);
 	RemoveRelativeCallHook(s_radarCallHook);
-	if (!s_radarCallHook.installed) s_origRadarOverlay = nullptr;
-	if (!s_menuCallHook.installed) s_origMenuMapOverlay = nullptr;
+	if (!s_radarCallHook.installed)
+		s_origRadarOverlay = nullptr;
+	if (!s_menuCallHook.installed)
+		s_origMenuMapOverlay = nullptr;
 	m_bInitialized = false;
 	ClientLog(LogLevel::Info, "GPSManager: Shutdown complete; radar call sites restored when still owned by this plugin.");
 }
