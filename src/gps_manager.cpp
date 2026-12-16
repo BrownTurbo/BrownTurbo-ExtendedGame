@@ -161,15 +161,21 @@ bool GPSManager::Initialize()
 void GPSManager::InstallRadarHooks()
 {
 	void* originalRadar = nullptr;
+	bool radarWasInstalled = s_radarCallHook.installed;
 	if (InstallRelativeCallHook(s_radarCallHook, reinterpret_cast<void*>(&Hooked_RadarOverlay), originalRadar)) {
 		s_origRadarOverlay = reinterpret_cast<RadarOverlay_t>(originalRadar);
-		ClientLog(LogLevel::Info, std::format("GPSManager: Installed RadarOverlay hook at 0x{:X} (target=0x{:X})", s_radarCallHook.address, reinterpret_cast<uintptr_t>(originalRadar)));
+		if (!radarWasInstalled) {
+			ClientLog(LogLevel::Info, std::format("GPSManager: Installed RadarOverlay hook at 0x{:X} (target=0x{:X})", s_radarCallHook.address, reinterpret_cast<uintptr_t>(originalRadar)));
+		}
 	}
 
 	void* originalMenu = nullptr;
+	bool menuWasInstalled = s_menuCallHook.installed;
 	if (InstallRelativeCallHook(s_menuCallHook, reinterpret_cast<void*>(&Hooked_MenuMapOverlay), originalMenu)) {
 		s_origMenuMapOverlay = reinterpret_cast<RadarOverlay_t>(originalMenu);
-		ClientLog(LogLevel::Info, std::format("GPSManager: Installed MenuMapOverlay hook at 0x{:X} (target=0x{:X})", s_menuCallHook.address, reinterpret_cast<uintptr_t>(originalMenu)));
+		if (!menuWasInstalled) {
+			ClientLog(LogLevel::Info, std::format("GPSManager: Installed MenuMapOverlay hook at 0x{:X} (target=0x{:X})", s_menuCallHook.address, reinterpret_cast<uintptr_t>(originalMenu)));
+		}
 	}
 }
 

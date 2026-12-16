@@ -2036,7 +2036,7 @@ void SetJetpackOffset(float x, float y, float z)
 {
 	g_vecJetpackOffset = { x, y, z };
 	JETPACK_POS_OFFSET = g_vecJetpackOffset;
-	ClientLog(LogLevel::Info, std::format("SetJetpackOffset: X={:.3f}, Y={:.3f}, Z={:.3f}", x, y, z));
+	//ClientLog(LogLevel::Info, std::format("SetJetpackOffset: X={:.3f}, Y={:.3f}, Z={:.3f}", x, y, z));
 }
 
 void GetJetpackOffset(float& x, float& y, float& z)
@@ -2052,7 +2052,7 @@ void SetJetpackRotation(float angle, float axisX, float axisY, float axisZ)
 	g_vecJetpackRotAxis = { axisX, axisY, axisZ };
 	JETPACK_ROT_AXIS = g_vecJetpackRotAxis;
 	plugin::patch::SetFloat(0x67EB01, angle);
-	ClientLog(LogLevel::Info, std::format("SetJetpackRotation: Angle={:.1f} deg, Axis=({:.2f}, {:.2f}, {:.2f})", angle, axisX, axisY, axisZ));
+	//ClientLog(LogLevel::Info, std::format("SetJetpackRotation: Angle={:.1f} deg, Axis=({:.2f}, {:.2f}, {:.2f})", angle, axisX, axisY, axisZ));
 }
 
 void GetJetpackRotation(float& angle, float& axisX, float& axisY, float& axisZ)
