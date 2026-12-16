@@ -277,10 +277,14 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD dwReason, LPVOID lpReserved)
 		return ExtendedGamePlugin::Instance().StartBootstrap(hModule) ? TRUE : FALSE;
 
 	case DLL_PROCESS_DETACH:
-		// Do not wait, join threads, remove hooks, log, or destroy C++ objects here:
-		// DllMain runs under the loader lock. The module is pinned for ASI lifetime,
-		// and Windows tears down process-owned resources at process termination.
-		(void)lpReserved;
+		rakhook::on_receive_rpc.clear();
+		rakhook::on_send_rpc.clear();
+		rakhook::on_receive_packet.clear();
+		rakhook::on_send_packet.clear();
+
+		if (GetModuleHandleA("samp.dll") != nullptr) {
+			rakhook::destroy();
+		}
 		break;
 	}
 	return TRUE;
