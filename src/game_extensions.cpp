@@ -2004,8 +2004,6 @@ void SetJetpackHeightLimit(float limit)
 		return;
 	}
 
-	g_fJetpackHeightLimit = limit;
-
 	if (limit <= 0.0f) {
 		// Unlimited: write a very large value so the ceiling is effectively disabled.
 		// 100000.0f is safely above the world bounds; the game will never clamp thrust.
@@ -2014,16 +2012,20 @@ void SetJetpackHeightLimit(float limit)
 			plugin::patch::SetRaw(0x67F26A, const_cast<uint8_t*>(s_origThrustDampingOpcode), 3);
 			s_bJetpackThrustPatched = false;
 		}
-		ClientLog(LogLevel::Info, "SetJetpackHeightLimit: unlimited (writing 100000.0f to 0x8703D8, restored thrust damping)");
+        if (g_fJetpackHeightLimit != limit) {
+            ClientLog(LogLevel::Info, "SetJetpackHeightLimit: unlimited (writing 100000.0f to 0x8703D8, restored thrust damping)");
+			g_fJetpackHeightLimit = limit;
+		}
 	} else {
-		// Set the global jetpack max height directly.
-		// MTA-SA equivalent: MemPut<float>(VAR_fJetpackMaxHeight, limit);
 		plugin::patch::SetFloat(0x8703D8, limit);
 		if (!s_bJetpackThrustPatched) {
 			plugin::patch::SetRaw(0x67F26A, const_cast<uint8_t*>(s_patchThrustZeroOpcode), 3);
 			s_bJetpackThrustPatched = true;
 		}
-		ClientLog(LogLevel::Info, std::format("SetJetpackHeightLimit: limit={:.1f} (written to 0x8703D8, zero thrust patch active)", limit));
+		if (g_fJetpackHeightLimit != limit) {
+			ClientLog(LogLevel::Info, std::format("SetJetpackHeightLimit: limit={:.1f} (written to 0x8703D8, zero thrust patch active)", limit));
+			g_fJetpackHeightLimit = limit;
+		}
 	}
 }
 
@@ -2067,7 +2069,7 @@ void ResetJetpackOffset()
 {
 	SetJetpackOffset(0.10f, -0.38f, 0.00f);
 	SetJetpackRotation(90.0f, 0.0f, 1.0f, 0.0f);
-	ClientLog(LogLevel::Info, "ResetJetpackOffset: reset to umbrella-tuned default");
+	ClientLog(LogLevel::Info, "ResetJetpackOffset: reset to default");
 }
 
 void SetPlayerKnockedOffBikeState(uint16_t playerId, uint8_t knockState)
