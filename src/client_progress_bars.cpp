@@ -4,11 +4,11 @@
 
 #include <game_sa/CFont.h>
 #include <game_sa/CHud.h>
-#include <game/CRGBA.h>
 #include <game_sa/CRect.h>
 #include <game_sa/CSprite2d.h>
 #include <MinHook.h>
 #include <RenderWare.h>
+#include <game/CRGBA.h>
 #include <rwplcore.h>
 
 #include <algorithm>

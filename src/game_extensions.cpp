@@ -152,17 +152,17 @@ static uint32_t s_nWantedColorDrawIndex = 0;
 
 static WantedStarFX::LegacyStarRenderState QueryLegacyWantedStarState(std::size_t starIndex)
 {
-	WantedStarFX::LegacyStarRenderState out{};
+	WantedStarFX::LegacyStarRenderState out {};
 	std::lock_guard<std::mutex> lock(s_wantedStateMutex);
-	out.inactiveColor       = g_HUDColours.wantedInactiveColor;
+	out.inactiveColor = g_HUDColours.wantedInactiveColor;
 	out.forcedInactiveSlots = s_bDrawingForcedInactiveSlots;
 	if (starIndex < MAX_WANTED_STARS) {
 		const WantedStarFlashState& f = s_wantedStarFlash[starIndex];
-		out.hasFlash        = f.active;
-		out.offPhase        = f.offPhase;
+		out.hasFlash = f.active;
+		out.offPhase = f.offPhase;
 		out.includeInactive = f.includeInactive;
-		out.flashColor      = f.flashColor;
-		out.starColor       = g_HUDColours.wantedStarColors[starIndex];
+		out.flashColor = f.flashColor;
+		out.starColor = g_HUDColours.wantedStarColors[starIndex];
 	}
 	return out;
 }
@@ -529,7 +529,7 @@ static void keep_byte(uintptr_t address, bool targetState, bool& currentState)
 // Real callees of the hooked CALL sites (captured at install time, never assumed)
 static uintptr_t s_dwOrigWanted = 0, s_dwOrigRadio = 0, s_dwOrigRadioTuning = 0, s_dwOrigClock = 0, s_dwOrigMoneyPrint = 0;
 static uintptr_t s_dwOrigMoonA = 0, s_dwOrigMoonB = 0;
-static uint8_t* s_pRgbaWanted = nullptr;  // Captured pRgba pointer for wanted star color hook
+static uint8_t* s_pRgbaWanted = nullptr; // Captured pRgba pointer for wanted star color hook
 
 // Resolves the callee of an `E8 rel32` call site (0 if the site is not a CALL).
 static uintptr_t ResolveCallTarget(uintptr_t site)
@@ -2195,8 +2195,8 @@ void SetJetpackHeightLimit(float limit)
 			plugin::patch::SetRaw(0x67F26A, const_cast<uint8_t*>(s_origThrustDampingOpcode), 3);
 			s_bJetpackThrustPatched = false;
 		}
-        if (g_fJetpackHeightLimit != limit) {
-            ClientLog(LogLevel::Info, "SetJetpackHeightLimit: unlimited (writing 100000.0f to 0x8703D8, restored thrust damping)");
+		if (g_fJetpackHeightLimit != limit) {
+			ClientLog(LogLevel::Info, "SetJetpackHeightLimit: unlimited (writing 100000.0f to 0x8703D8, restored thrust damping)");
 			g_fJetpackHeightLimit = limit;
 		}
 	} else {
@@ -2221,7 +2221,7 @@ void SetJetpackOffset(float x, float y, float z)
 {
 	g_vecJetpackOffset = { x, y, z };
 	JETPACK_POS_OFFSET = g_vecJetpackOffset;
-	//ClientLog(LogLevel::Info, std::format("SetJetpackOffset: X={:.3f}, Y={:.3f}, Z={:.3f}", x, y, z));
+	// ClientLog(LogLevel::Info, std::format("SetJetpackOffset: X={:.3f}, Y={:.3f}, Z={:.3f}", x, y, z));
 }
 
 void GetJetpackOffset(float& x, float& y, float& z)
@@ -2237,7 +2237,7 @@ void SetJetpackRotation(float angle, float axisX, float axisY, float axisZ)
 	g_vecJetpackRotAxis = { axisX, axisY, axisZ };
 	JETPACK_ROT_AXIS = g_vecJetpackRotAxis;
 	plugin::patch::SetFloat(0x67EB01, angle);
-	//ClientLog(LogLevel::Info, std::format("SetJetpackRotation: Angle={:.1f} deg, Axis=({:.2f}, {:.2f}, {:.2f})", angle, axisX, axisY, axisZ));
+	// ClientLog(LogLevel::Info, std::format("SetJetpackRotation: Angle={:.1f} deg, Axis=({:.2f}, {:.2f}, {:.2f})", angle, axisX, axisY, axisZ));
 }
 
 void GetJetpackRotation(float& angle, float& axisX, float& axisY, float& axisZ)
@@ -2563,7 +2563,7 @@ void FlashWantedLevel(uint8_t count, uint32_t intervalMs, uint32_t flashColor, u
 			state.cycles = infinite ? 0U : count;
 			state.intervalMs = intervalMs;
 			state.flashColor = flashColor;
- 		}
+		}
 	}
 
 	ClientLog(LogLevel::Info, std::format("FlashWantedLevel: mask=0x{:02X}, count={}, interval={}ms, color=0x{:08X}, flags=0x{:02X}", clampedMask, count, intervalMs, flashColor, flags));
@@ -3058,12 +3058,12 @@ void ClearAllStates()
 
 	nHUDComponents = HUD_COMPONENT_ALL;
 	g_HUDColours = HUDColoursOverride();
-    {
+	{
 		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
 		s_nWantedStarDrawIndex = 0;
 		s_nActiveWantedLevelForDraw = 0;
 		s_bDrawingForcedInactiveSlots = false;
-    }
+	}
 	StopWantedLevelFlash();
 
 	WantedStarFX::WantedLvlManager::Instance().ClearAllTransientState();

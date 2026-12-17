@@ -1,8 +1,8 @@
 #pragma once
 
 #include "defs.h"
-#include <game/CVector.h>
 #include <cstdint>
+#include <game/CVector.h>
 #include <memory>
 #include <string>
 #include <vector>

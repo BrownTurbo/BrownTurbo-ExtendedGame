@@ -1,7 +1,7 @@
 #pragma once
 
-#include <game/CVector.h>
 #include <cstdint>
+#include <game/CVector.h>
 
 namespace WaterZones {
 

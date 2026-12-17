@@ -8,8 +8,8 @@
 #include "roads_manager.h"
 #include "textdraw_rotation.h"
 #include "utils.h"
-#include "water_zones.h"
 #include "wanted_star_fx.h"
+#include "water_zones.h"
 
 #include <game_sa/CKeyGen.h>
 #include <game_sa/CPed.h>
@@ -37,31 +37,31 @@ static float lastJetpackRotAxisZ = 0.0f; // SET_JETPACK_OFFSET
 static float s_lastLimit = -1.0f; // SET_AIRCRAFT_HEIGHT_LIMIT
 static float s_lastJetpackLimit = -1.0f; // SET_JETPACK_HEIGHT_LIMIT
 static uint8_t s_lastKnockState = 255; // SET_BIKE_KNOCK_OFF
-static uint8_t s_lastFireProof = 255;  // SET_FIRE_PROOF
-static uint8_t s_lastInfiniteSprint = 255;  // SET_INFINITE_SPRINT
+static uint8_t s_lastFireProof = 255; // SET_FIRE_PROOF
+static uint8_t s_lastInfiniteSprint = 255; // SET_INFINITE_SPRINT
 static uint8_t s_lastSun = 255; // SET_SUN
-static uint8_t s_lastMoon = 255;  // TOGGLE_MOON
+static uint8_t s_lastMoon = 255; // TOGGLE_MOON
 static uint8_t s_lastStars = 255; // TOGGLE_STARS
-static uint8_t s_lastLowClouds = 255;  // TOGGLE_LOW_CLOUDS
+static uint8_t s_lastLowClouds = 255; // TOGGLE_LOW_CLOUDS
 static uint8_t s_lastFluffyClouds = 255; // TOGGLE_FLUFFY_CLOUDS
-static uint8_t s_lastRainbow = 255;  // TOGGLE_RAINBOW
-static uint8_t s_lastNightVision = 255;  // TOGGLE_NIGHT_VISION
+static uint8_t s_lastRainbow = 255; // TOGGLE_RAINBOW
+static uint8_t s_lastNightVision = 255; // TOGGLE_NIGHT_VISION
 static uint8_t s_lastThermalVision = 255; // TOGGLE_THERMAL_VISION
 static uint8_t s_lastNoReload = 255; // SET_NO_RELOAD
 static uint8_t s_lastSwitchReload = 255; // TOGGLE_SWITCH_RELOAD
-static uint8_t s_lastQuickReload = 255;  // TOGGLE_QUICK_RELOAD
-static uint8_t s_lastInfiniteOxygen = 255;  // TOGGLE_INFINITE_OXYGEN
+static uint8_t s_lastQuickReload = 255; // TOGGLE_QUICK_RELOAD
+static uint8_t s_lastInfiniteOxygen = 255; // TOGGLE_INFINITE_OXYGEN
 static uint8_t s_lastCursor = 255; // TOGGLE_CURSOR
 static uint32_t s_lastPlaneRadarColor = 0xFFFFFFFF; // SET_PLANE_RADAR_COLOR
 static uint32_t s_lastSunCore = 0xFFFFFFFF; // SET_SUN_COLOR core
 static uint32_t s_lastSunCorona = 0xFFFFFFFF; // SET_SUN_COLOR corona
-static bool s_lastResetSun = false;  // RESET_SUN_COLOR
+static bool s_lastResetSun = false; // RESET_SUN_COLOR
 static uint32_t s_lastMoonColor = 0xFFFFFFFF; // SET_MOON_COLOR
 static bool s_lastResetMoon = false; // RESET_MOON_COLOR
 static uint8_t s_lastVehicleBlurEnable = 255; // TOGGLE_VEHICLE_BLUR enable
-static uint8_t s_lastVehicleBlurIntensity = 255;  // TOGGLE_VEHICLE_BLUR intensity
-static uint16_t s_lastTargetId = 0;  // SET_PLAYER_PED_ANIMS
-static uint8_t s_lastMode = 0;  // SET_PLAYER_PED_ANIMS
+static uint8_t s_lastVehicleBlurIntensity = 255; // TOGGLE_VEHICLE_BLUR intensity
+static uint16_t s_lastTargetId = 0; // SET_PLAYER_PED_ANIMS
+static uint8_t s_lastMode = 0; // SET_PLAYER_PED_ANIMS
 static float lastGPSX = 0.0f; // GPS_SET_DESTINATION
 static float lastGPSY = 0.0f; // GPS_SET_DESTINATION
 static float lastGPSZ = 0.0f; // GPS_SET_DESTINATION
@@ -413,13 +413,13 @@ bool OnReceivePacket(Packet* p)
 		break;
 	}
 
-    case EXTENDEDGAME_ACTION_SET_AIRCRAFT_HEIGHT_LIMIT: {
+	case EXTENDEDGAME_ACTION_SET_AIRCRAFT_HEIGHT_LIMIT: {
 		float limit = 800.0f;
 		if (bs.Read(limit)) {
 			if (limit != s_lastLimit) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_AIRCRAFT_HEIGHT_LIMIT: limit={:.1f}", limit));
 				s_lastLimit = limit;
-                GameExtensions::SetAircraftHeightLimit(limit);
+				GameExtensions::SetAircraftHeightLimit(limit);
 			}
 		}
 		break;
@@ -431,7 +431,7 @@ bool OnReceivePacket(Packet* p)
 			if (limit != s_lastJetpackLimit) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_JETPACK_HEIGHT_LIMIT: limit={:.1f}", limit));
 				s_lastJetpackLimit = limit;
-                GameExtensions::SetJetpackHeightLimit(limit);
+				GameExtensions::SetJetpackHeightLimit(limit);
 			}
 		}
 		break;
@@ -443,7 +443,7 @@ bool OnReceivePacket(Packet* p)
 			if (knockState != s_lastKnockState) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_BIKE_KNOCK_OFF: playerId={}, knockState={}", playerId, knockState));
 				s_lastKnockState = knockState;
-                GameExtensions::SetPlayerKnockedOffBikeState(playerId, knockState);
+				GameExtensions::SetPlayerKnockedOffBikeState(playerId, knockState);
 			}
 		}
 		break;
@@ -455,7 +455,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastFireProof) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_FIRE_PROOF: playerId={}, enable={}", playerId, enable));
 				s_lastFireProof = enable;
-                GameExtensions::SetPlayerFireProof(playerId, enable != 0);
+				GameExtensions::SetPlayerFireProof(playerId, enable != 0);
 			}
 		}
 		break;
@@ -467,7 +467,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastInfiniteSprint) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_INFINITE_SPRINT: enable={}", enable));
 				s_lastInfiniteSprint = enable;
-                GameExtensions::TogglePlayerInfiniteSprint(enable != 0);
+				GameExtensions::TogglePlayerInfiniteSprint(enable != 0);
 			}
 		}
 		break;
@@ -479,7 +479,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastSun) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_SUN: enable={}", enable));
 				s_lastSun = enable;
-                GameExtensions::TogglePlayerSun(enable != 0);
+				GameExtensions::TogglePlayerSun(enable != 0);
 			}
 		}
 		break;
@@ -491,7 +491,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastMoon) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_MOON: enable={}", enable));
 				s_lastMoon = enable;
-                GameExtensions::TogglePlayerMoon(enable != 0);
+				GameExtensions::TogglePlayerMoon(enable != 0);
 			}
 		}
 		break;
@@ -503,7 +503,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastStars) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_STARS: enable={}", enable));
 				s_lastStars = enable;
-                GameExtensions::TogglePlayerStars(enable != 0);
+				GameExtensions::TogglePlayerStars(enable != 0);
 			}
 		}
 		break;
@@ -515,7 +515,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastLowClouds) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_LOW_CLOUDS: enable={}", enable));
 				s_lastLowClouds = enable;
-                GameExtensions::TogglePlayerLowClouds(enable != 0);
+				GameExtensions::TogglePlayerLowClouds(enable != 0);
 			}
 		}
 		break;
@@ -527,7 +527,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastFluffyClouds) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_FLUFFY_CLOUDS: enable={}", enable));
 				s_lastFluffyClouds = enable;
-                GameExtensions::TogglePlayerFluffyClouds(enable != 0);
+				GameExtensions::TogglePlayerFluffyClouds(enable != 0);
 			}
 		}
 		break;
@@ -539,7 +539,7 @@ bool OnReceivePacket(Packet* p)
 			if (enable != s_lastRainbow) {
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_RAINBOW: enable={}", enable));
 				s_lastRainbow = enable;
-                GameExtensions::TogglePlayerRainbow(enable != 0);
+				GameExtensions::TogglePlayerRainbow(enable != 0);
 			}
 		}
 		break;
@@ -552,7 +552,7 @@ bool OnReceivePacket(Packet* p)
 				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_HUD_COMPONENTS: components=0x{:08X}", hudComponents));
 				lasthudComponents = hudComponents;
 			}
-            GameExtensions::TogglePlayerHUDComponents(hudComponents);
+			GameExtensions::TogglePlayerHUDComponents(hudComponents);
 		}
 		break;
 	}
@@ -1206,9 +1206,9 @@ bool OnReceivePacket(Packet* p)
 		float rotAngle = 90.0f, rotAxisX = 0.0f, rotAxisY = 1.0f, rotAxisZ = 0.0f;
 		if (bs.Read(posX) && bs.Read(posY) && bs.Read(posZ) && bs.Read(rotAngle) && bs.Read(rotAxisX) && bs.Read(rotAxisY) && bs.Read(rotAxisZ)) {
 			if (posX != lastJetpackPosX || posY != lastJetpackPosY || posZ != lastJetpackPosZ || rotAngle != lastJetpackRotAngle || rotAxisX != lastJetpackRotAxisX || rotAxisY != lastJetpackRotAxisY || rotAxisZ != lastJetpackRotAxisZ) {
-                GameExtensions::SetJetpackOffset(posX, posY, posZ);
-                GameExtensions::SetJetpackRotation(rotAngle, rotAxisX, rotAxisY, rotAxisZ);
-                ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_JETPACK_OFFSET: pos=({:.3f}, {:.3f}, {:.3f}), rot=({:.1f} deg, axis: {:.1f}, {:.1f}, {:.1f})", posX, posY, posZ, rotAngle, rotAxisX, rotAxisY, rotAxisZ));
+				GameExtensions::SetJetpackOffset(posX, posY, posZ);
+				GameExtensions::SetJetpackRotation(rotAngle, rotAxisX, rotAxisY, rotAxisZ);
+				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_SET_JETPACK_OFFSET: pos=({:.3f}, {:.3f}, {:.3f}), rot=({:.1f} deg, axis: {:.1f}, {:.1f}, {:.1f})", posX, posY, posZ, rotAngle, rotAxisX, rotAxisY, rotAxisZ));
 				lastJetpackPosX = posX;
 				lastJetpackPosY = posY;
 				lastJetpackPosZ = posZ;
@@ -1404,14 +1404,14 @@ bool OnReceivePacket(Packet* p)
 		float x = 0.0f, y = 0.0f, z = 0.0f;
 		uint8_t flags = GPS_NAV_FLAG_ALL;
 		if (bs.Read(x) && bs.Read(y) && bs.Read(z)) {
-            if (x != lastGPSX || y != lastGPSY || z != lastGPSZ) {
-                bs.Read(flags);
-                ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_GPS_SET_DESTINATION: target=({:.1f}, {:.1f}, {:.1f}), flags=0x{:02X}", x, y, z, flags));
+			if (x != lastGPSX || y != lastGPSY || z != lastGPSZ) {
+				bs.Read(flags);
+				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_GPS_SET_DESTINATION: target=({:.1f}, {:.1f}, {:.1f}), flags=0x{:02X}", x, y, z, flags));
 				lastGPSX = x;
 				lastGPSY = y;
 				lastGPSZ = z;
 			}
-            GPSManager::Instance().SetDestination(CVector(x, y, z), flags);
+			GPSManager::Instance().SetDestination(CVector(x, y, z), flags);
 		}
 		break;
 	}
