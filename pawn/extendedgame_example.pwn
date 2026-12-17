@@ -1255,6 +1255,43 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
         SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Per-Player TextDraw rotations reset to 0.");
         return 1;
     }
+    
+	// Command: /wantedlvl
+    if (!strcmp(cmd, "/wantedlvl", true)) {
+        new level = 6;
+        if (strlen(params) > 0) {
+            level = strval(params);
+            if (level < 0) level = 0;
+            if (level > 6) level = 6;
+        }
+
+        SetPlayerWantedLevel(playerid, level);
+
+        if (level == 0) {
+            // Reset overrides back to vanilla GTA:SA gold
+            SetPlayerWantedLevelColour(playerid, 0, WANTED_STAR_ALL);
+            SetPlayerWantedLevelColour(playerid, 0, WANTED_STAR_INACTIVE);
+            SendClientMessage(playerid, 0x00FF00AA, "[ExtendedGame] Wanted level and star colours reset to default.");
+            return 1;
+        }
+
+        // Show inactive star slots in grey (stars above `level` up to 6)
+        SetPlayerWantedLevelColour(playerid, 0x808080FF, WANTED_STAR_INACTIVE);
+
+        // Set base active star colour, then override individual stars (right-to-left: 1..6)
+        SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, 0xFFD700FF, WANTED_STAR_ALL);
+        SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, 0x00FF00FF, WANTED_STAR_1);
+        SetPlayerHUDComponentColor(playerid, HUD_COLOUR_WANTED, 0xFFFF00FF, WANTED_STAR_3);
+        SetPlayerWantedLevelColour(playerid, 0xFF0000FF, WANTED_STAR_6);
+
+        // Flash active stars twice
+        FlashPlayerWantedLevel(playerid, 2, 350, 0x404040FF);
+
+        new msg[96];
+        format(msg, sizeof(msg), "[ExtendedGame] Wanted level set to %d with per-star & inactive HUD colours.", level);
+        SendClientMessage(playerid, 0x00FF00AA, msg);
+        return 1;
+    }
 
     // Command: /ptddestroy
     if (!strcmp(cmd, "/ptddestroy", true)) {
