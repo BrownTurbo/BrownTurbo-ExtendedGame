@@ -13,7 +13,6 @@
 #include <MinHook.h>
 #include <Patch.h>
 #include <game/CRGBA.h>
-#include <game/CVector.h>
 
 #include <algorithm>
 #include <cctype>
@@ -35,12 +34,8 @@ namespace {
 	using PrintStringFn = void(__cdecl*)(float, float, const char*);
 	using FindPlayerWantedFn = CWanted*(__cdecl*)(int);
 
-	using AreRequiredFn = bool(__thiscall*)(CWanted*);
-	using NumHelisFn = int(__thiscall*)(CWanted*);
 	using SetWantedLevelFn = void(__thiscall*)(CWanted*, int);
 	using NoArgWantedFn = void(__thiscall*)(CWanted*);
-	using ReportCrimeNowFn = void(__thiscall*)(CWanted*, int, const CVector*, bool);
-	using RegisterCrimeFn = void(__thiscall*)(CWanted*, int, const CVector*, std::uint32_t, bool);
 	using SetMaxWantedLevelFn = void(__cdecl*)(int);
 
 	// Forward declarations for hooks referenced in g_wantedDetours[] and PatchCall
@@ -50,9 +45,6 @@ namespace {
 	void __fastcall Hook_CheatWantedLevel(CWanted* self, void* edx, int level);
 	void __fastcall Hook_ClearWantedParole(CWanted* self, void* edx);
 	void __fastcall Hook_ResetWanted(CWanted* self, void* edx);
-	void __fastcall Hook_ReportCrimeNow(CWanted* self, void* edx, int crimeType, const CVector* pos, bool bCopWitness);
-	void __fastcall Hook_RegisterCrime(CWanted* self, void* edx, int crimeType, const CVector* pos, std::uint32_t pedId, bool bPoliceDontReallyCare);
-	void __fastcall Hook_RegisterCrimeImmediate(CWanted* self, void* edx, int crimeType, const CVector* pos, std::uint32_t pedId, bool bPoliceDontReallyCare);
 	void __fastcall Hook_UpdateWantedLevel(CWanted* self, void* edx);
 	void __cdecl Hook_SetMaximumWantedLevel(int level);
 
@@ -62,9 +54,6 @@ namespace {
 	SetWantedLevelFn g_origCheatWantedLevel = nullptr;
 	NoArgWantedFn g_origClearParole = nullptr;
 	NoArgWantedFn g_origReset = nullptr;
-	ReportCrimeNowFn g_origReportCrimeNow = nullptr;
-	RegisterCrimeFn g_origRegisterCrime = nullptr;
-	RegisterCrimeFn g_origRegisterCrimeImm = nullptr;
 	NoArgWantedFn g_origUpdateWantedLevel = nullptr;
 	SetMaxWantedLevelFn g_origSetMaximumWantedLevel = nullptr;
 
@@ -83,9 +72,6 @@ namespace {
 		{ Addresses::Wanted::CheatWantedLevel, reinterpret_cast<void*>(&Hook_CheatWantedLevel), reinterpret_cast<void**>(&g_origCheatWantedLevel), "CWanted::CheatWantedLevel", false },
 		{ Addresses::Wanted::ClearWantedLevelAndGoOnParole, reinterpret_cast<void*>(&Hook_ClearWantedParole), reinterpret_cast<void**>(&g_origClearParole), "CWanted::ClearWantedLevelAndGoOnParole", false },
 		{ Addresses::Wanted::Reset, reinterpret_cast<void*>(&Hook_ResetWanted), reinterpret_cast<void**>(&g_origReset), "CWanted::Reset", false },
-		{ Addresses::Wanted::ReportCrimeNow, reinterpret_cast<void*>(&Hook_ReportCrimeNow), reinterpret_cast<void**>(&g_origReportCrimeNow), "CWanted::ReportCrimeNow", false },
-		{ Addresses::Wanted::RegisterCrime, reinterpret_cast<void*>(&Hook_RegisterCrime), reinterpret_cast<void**>(&g_origRegisterCrime), "CWanted::RegisterCrime", false },
-		{ Addresses::Wanted::RegisterCrime_Immediately, reinterpret_cast<void*>(&Hook_RegisterCrimeImmediate), reinterpret_cast<void**>(&g_origRegisterCrimeImm), "CWanted::RegisterCrime_Immediately", false },
 		{ Addresses::Wanted::UpdateWantedLevel, reinterpret_cast<void*>(&Hook_UpdateWantedLevel), reinterpret_cast<void**>(&g_origUpdateWantedLevel), "CWanted::UpdateWantedLevel", false },
 		{ Addresses::Wanted::SetMaximumWantedLevel, reinterpret_cast<void*>(&Hook_SetMaximumWantedLevel), reinterpret_cast<void**>(&g_origSetMaximumWantedLevel), "CWanted::SetMaximumWantedLevel", false },
 	};
@@ -230,30 +216,6 @@ namespace {
 			orig(self);
 		}
 		WantedLvlManager::Instance().OnWantedEvent(BurstEventType::LevelCleared, self, 0);
-	}
-
-	void __fastcall Hook_ReportCrimeNow(CWanted* self, void*, int crimeType, const CVector* pos, bool bCopWitness)
-	{
-		if (const auto orig = g_origReportCrimeNow) {
-			orig(self, crimeType, pos, bCopWitness);
-		}
-		WantedLvlManager::Instance().OnWantedEvent(BurstEventType::CrimeReported, self, -1);
-	}
-
-	void __fastcall Hook_RegisterCrime(CWanted* self, void*, int crimeType, const CVector* pos, std::uint32_t pedId, bool bPoliceDontReallyCare)
-	{
-		if (const auto orig = g_origRegisterCrime) {
-			orig(self, crimeType, pos, pedId, bPoliceDontReallyCare);
-		}
-		WantedLvlManager::Instance().OnWantedEvent(BurstEventType::CrimeReported, self, -1);
-	}
-
-	void __fastcall Hook_RegisterCrimeImmediate(CWanted* self, void*, int crimeType, const CVector* pos, std::uint32_t pedId, bool bPoliceDontReallyCare)
-	{
-		if (const auto orig = g_origRegisterCrimeImm) {
-			orig(self, crimeType, pos, pedId, bPoliceDontReallyCare);
-		}
-		WantedLvlManager::Instance().OnWantedEvent(BurstEventType::CrimeReported, self, -1);
 	}
 
 	void __fastcall Hook_UpdateWantedLevel(CWanted* self, void*)
@@ -959,22 +921,7 @@ void WantedLvlManager::RefreshWantedSnapshotLocked(std::uint64_t nowMs)
 	m_snapshot.army = false;
 	m_snapshot.logicMaxStars = static_cast<std::uint8_t>(std::clamp<unsigned int>(CWanted::nMaximumWantedLevel, 0u, static_cast<unsigned int>(kMaxStarSlots)));
 
-	if (m_settings.useCWantedPredicates) {
-		if (CWanted* wanted = GetLocalWanted()) {
-			const auto callPred = [wanted](std::uintptr_t addr) noexcept -> bool {
-				return IsRangeExecutable(addr, 1) && reinterpret_cast<AreRequiredFn>(addr)(wanted);
-			};
-			m_snapshot.miamiVice = callPred(Addresses::Wanted::AreMiamiViceRequired);
-			m_snapshot.swat = callPred(Addresses::Wanted::AreSwatRequired);
-			m_snapshot.fbi = callPred(Addresses::Wanted::AreFbiRequired);
-			m_snapshot.army = callPred(Addresses::Wanted::AreArmyRequired);
-			if (IsRangeExecutable(Addresses::Wanted::NumOfHelisRequired, 1)) {
-				m_snapshot.numHelis = reinterpret_cast<NumHelisFn>(Addresses::Wanted::NumOfHelisRequired)(wanted);
-			}
-		}
-	}
-
-	m_snapshot.tier = ClassifyTier(m_snapshot, m_settings.useCWantedPredicates);
+	m_snapshot.tier = ClassifyTier(m_snapshot, false);
 }
 
 bool WantedLvlManager::InstallDetoursLocked()
@@ -1604,7 +1551,7 @@ std::uint8_t WantedLvlManager::BeginDrawWanted(std::uint32_t realWantedLevel,
 
 		const int level = static_cast<int>(realWantedLevel);
 		m_snapshot.wantedLevel = level;
-		m_snapshot.tier = ClassifyTier(m_snapshot, m_settings.useCWantedPredicates);
+		m_snapshot.tier = ClassifyTier(m_snapshot, false);
 
 		// Fallback level-transition detection when CWanted detours aren't active (e.g., SA-MP sync)
 		if (m_snapshotInitialized && level != m_prevWantedLevel && m_settings.enableBurstEffects) {
@@ -1931,14 +1878,7 @@ void WantedLvlManager::OnUpdateWantedLevel(CWanted* wanted)
 	m_snapshot.wantedLevel = observedLevel;
 	m_snapshotInitialized = true;
 
-	if (m_settings.useCWantedPredicates) {
-		m_snapshot.miamiVice = wanted->AreMiamiViceRequired();
-		m_snapshot.swat = wanted->AreSwatRequired();
-		m_snapshot.fbi = wanted->AreFbiRequired();
-		m_snapshot.army = wanted->AreArmyRequired();
-		m_snapshot.numHelis = wanted->NumOfHelisRequired();
-	}
-	m_snapshot.tier = ClassifyTier(m_snapshot, m_settings.useCWantedPredicates);
+	m_snapshot.tier = ClassifyTier(m_snapshot, false);
 
 	if (!m_settings.enableBurstEffects || resolved == BurstEventType::None) {
 		return;

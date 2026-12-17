@@ -40,15 +40,7 @@ namespace Addresses {
 	}
 
 	namespace Wanted {
-		inline constexpr std::uintptr_t AreMiamiViceRequired = 0x00561F30;
-		inline constexpr std::uintptr_t AreSwatRequired = 0x00561F40;
-		inline constexpr std::uintptr_t AreFbiRequired = 0x00561F60;
-		inline constexpr std::uintptr_t AreArmyRequired = 0x00561F80;
-		inline constexpr std::uintptr_t NumOfHelisRequired = 0x00561FA0;
 		inline constexpr std::uintptr_t Reset = 0x00562400;
-		inline constexpr std::uintptr_t RegisterCrime = 0x00562410;
-		inline constexpr std::uintptr_t RegisterCrime_Immediately = 0x00562430;
-		inline constexpr std::uintptr_t ReportCrimeNow = 0x00562120;
 		inline constexpr std::uintptr_t SetWantedLevel = 0x00562470;
 		inline constexpr std::uintptr_t CheatWantedLevel = 0x00562540;
 		inline constexpr std::uintptr_t SetWantedLevelNoDrop = 0x00562570;
