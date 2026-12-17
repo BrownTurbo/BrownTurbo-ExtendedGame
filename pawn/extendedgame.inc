@@ -159,6 +159,7 @@
 #define EXTENDEDGAME_ACTION_PBAR_LSTYLE (102)
 #define EXTENDEDGAME_ACTION_PBAR_GET (103)
 #define EXTENDEDGAME_ACTION_PBAR_RESP (104)
+#define EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL (105)
 #define MAX_CLIENT_AUDIO_STREAM_URL_LENGTH                  (255)
 #define MAX_CLIENT_AUDIO_STREAMS                            (16)
 #define CLIENT_AUDIO_STREAM_FLAG_LOOP                       (1)
@@ -286,6 +287,17 @@ static stock EXTGAME::PlayerTextDrawRotation[MAX_PLAYERS][MAX_PLAYER_TEXT_DRAWS]
 #define HUD_COMPONENT_CLOCK                 4096
 #define HUD_COMPONENT_ALL                   (8191)
 #define HUD_COMPONENT_MONEY_SYMBOL          8192
+
+// Wanted Level Star Indices (1 = rightmost / 1st star, 6 = leftmost / 6th star, 0 = all stars)
+#define MAX_WANTED_STARS                    (6)
+#define WANTED_STAR_ALL                     (0)
+#define WANTED_STAR_1                       (1)
+#define WANTED_STAR_2                       (2)
+#define WANTED_STAR_3                       (3)
+#define WANTED_STAR_4                       (4)
+#define WANTED_STAR_5                       (5)
+#define WANTED_STAR_6                       (6)
+#define WANTED_STAR_INACTIVE                (7)
 
 // HUD Component Colour Index Constants
 #define HUD_COLOUR_MONEY                    (0)
@@ -503,6 +515,10 @@ static stock EXTGAME::PlayerHUDColourClock[MAX_PLAYERS];
 static stock EXTGAME::PlayerHUDColourMoneySymbol[MAX_PLAYERS];
 static stock EXTGAME::GlobalHUDComponents = 8191;
 static stock EXTGAME::GlobalHUDColours[14];
+static stock EXTGAME::PlayerHUDColourWantedStars[MAX_PLAYERS][MAX_WANTED_STARS];
+static stock EXTGAME::GlobalHUDColourWantedStars[MAX_WANTED_STARS];
+static stock EXTGAME::PlayerHUDColourWantedInactive[MAX_PLAYERS];
+static stock EXTGAME::GlobalHUDColourWantedInactive;
 
 // Vision storage
 static stock bool:EXTGAME::PlayerNightVision[MAX_PLAYERS];
@@ -638,7 +654,13 @@ static stock _SyncPlayerExtendedGameSettings(playerid)
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_CROSSHAIR, EXTGAME::PlayerHUDColourCrosshair[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_MONEY, EXTGAME::PlayerHUDColourMoney[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_LASERDOT, EXTGAME::PlayerHUDColourLaserDot[playerid]);
-    SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWanted[playerid]);
+    SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWanted[playerid], WANTED_STAR_ALL);
+    SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWantedInactive[playerid], WANTED_STAR_INACTIVE);
+    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+        if (EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] != EXTGAME::PlayerHUDColourWanted[playerid]) {
+            SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx], starIdx + 1);
+        }
+    }
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_RADIO, EXTGAME::PlayerHUDColourRadio[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_RADIO_TUNING, EXTGAME::PlayerHUDColourRadioTuning[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_CLOCK, EXTGAME::PlayerHUDColourClock[playerid]);
@@ -1934,7 +1956,7 @@ stock GetPlayerHUDComponents(playerid) {
     return EXTGAME::PlayerHUDComponents[playerid];
 }
 
-static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
+static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour, extra = 0) {
     if (!IsPlayerConnected(playerid)) return 0;
 
     if (hudComponents & HUD_COMPONENT_AMMO)       EXTGAME::PlayerHUDColourAmmo[playerid]       = intColour;
@@ -1946,7 +1968,18 @@ static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
     if (hudComponents & HUD_COMPONENT_CROSSHAIR)  EXTGAME::PlayerHUDColourCrosshair[playerid]  = intColour;
     if (hudComponents & HUD_COMPONENT_MONEY)      EXTGAME::PlayerHUDColourMoney[playerid]      = intColour;
     if (hudComponents & HUD_COMPONENT_LASERDOT)   EXTGAME::PlayerHUDColourLaserDot[playerid]   = intColour;
-    if (hudComponents & HUD_COMPONENT_WANTED)     EXTGAME::PlayerHUDColourWanted[playerid]     = intColour;
+    if (hudComponents & HUD_COMPONENT_WANTED) {
+        if (extra == WANTED_STAR_ALL) {
+            EXTGAME::PlayerHUDColourWanted[playerid] = intColour;
+            for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+                EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = intColour;
+            }
+        } else if (extra >= 1 && extra <= MAX_WANTED_STARS) {
+            EXTGAME::PlayerHUDColourWantedStars[playerid][extra - 1] = intColour;
+        } else if (extra == WANTED_STAR_INACTIVE) {
+            EXTGAME::PlayerHUDColourWantedInactive[playerid] = intColour;
+        }
+    }
     if (hudComponents & HUD_COMPONENT_RADIO)      EXTGAME::PlayerHUDColourRadio[playerid]      = intColour;
     if (hudComponents & HUD_COMPONENT_RADIO_TUNING) EXTGAME::PlayerHUDColourRadioTuning[playerid] = intColour;
     if (hudComponents & HUD_COMPONENT_CLOCK)      EXTGAME::PlayerHUDColourClock[playerid]      = intColour;
@@ -1959,7 +1992,8 @@ static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
             PR_UINT16, playerid,
             PR_UINT8, EXTENDEDGAME_ACTION_SET_HUD_COMPONENTS_COLOUR,
             PR_UINT32, hudComponents,
-            PR_UINT32, intColour
+            PR_UINT32, intColour,
+            PR_UINT32, extra
         );
         PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
         BS_Delete(bs);
@@ -1967,11 +2001,25 @@ static stock _ApplyPlayerHUDColour(playerid, hudComponents, intColour) {
     return 1;
 }
 
-stock SetPlayerHUDComponentsColour(playerid, hudComponents, intColour) {
+stock SetPlayerHUDComponentsColour(playerid, hudComponents, intColour, extra = 0) {
     if (playerid == -1) {
         for (new component = 0; component < 14; component++) {
-            if (hudComponents & (1 << component))
-                EXTGAME::GlobalHUDColours[component] = intColour;
+            if (hudComponents & (1 << component)) {
+                if ((1 << component) == HUD_COMPONENT_WANTED) {
+                    if (extra == WANTED_STAR_ALL) {
+                        EXTGAME::GlobalHUDColours[component] = intColour;
+                        for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+                            EXTGAME::GlobalHUDColourWantedStars[starIdx] = intColour;
+                        }
+                    } else if (extra >= 1 && extra <= MAX_WANTED_STARS) {
+                        EXTGAME::GlobalHUDColourWantedStars[extra - 1] = intColour;
+                    } else if (extra == WANTED_STAR_INACTIVE) {
+                        EXTGAME::GlobalHUDColourWantedInactive = intColour;
+                    }
+                } else {
+                    EXTGAME::GlobalHUDColours[component] = intColour;
+                }
+            }
         }
         for (new i = 0; i < MAX_PLAYERS; i++) {
             if (IsPlayerConnected(i))
@@ -1980,6 +2028,22 @@ stock SetPlayerHUDComponentsColour(playerid, hudComponents, intColour) {
         return 1;
     }
     return _ApplyPlayerHUDColour(playerid, hudComponents, intColour);
+}
+
+stock SetPlayerWantedLevelColour(playerid, colour, extra = WANTED_STAR_ALL)
+{
+    if (extra < WANTED_STAR_ALL || extra > MAX_WANTED_STARS) return 0;
+    return SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, colour, extra);
+}
+
+stock GetPlayerWantedLevelColour(playerid, extra = WANTED_STAR_ALL)
+{
+    return GetPlayerHUDComponentColour(playerid, HUD_COMPONENT_WANTED, extra);
+}
+
+stock ResetPlayerWantedStarColours(playerid)
+{
+    return SetPlayerWantedStarColour(playerid, WANTED_STAR_ALL, 0);
 }
 
 stock GetPlayerHUDComponentColour(playerid, hudComponent) {
@@ -1994,13 +2058,38 @@ stock GetPlayerHUDComponentColour(playerid, hudComponent) {
         case HUD_COMPONENT_CROSSHAIR:    return EXTGAME::PlayerHUDColourCrosshair[playerid];
         case HUD_COMPONENT_MONEY:        return EXTGAME::PlayerHUDColourMoney[playerid];
         case HUD_COMPONENT_LASERDOT:     return EXTGAME::PlayerHUDColourLaserDot[playerid];
-        case HUD_COMPONENT_WANTED:       return EXTGAME::PlayerHUDColourWanted[playerid];
+        case HUD_COMPONENT_WANTED: {
+            if (extra == WANTED_STAR_ALL) return EXTGAME::PlayerHUDColourWanted[playerid];
+            if (extra >= 1 && extra <= MAX_WANTED_STARS) return EXTGAME::PlayerHUDColourWantedStars[playerid][extra - 1];
+            if (extra == WANTED_STAR_INACTIVE) return EXTGAME::PlayerHUDColourWantedInactive[playerid];
+            return 0;
+        }
         case HUD_COMPONENT_RADIO:        return EXTGAME::PlayerHUDColourRadio[playerid];
         case HUD_COMPONENT_RADIO_TUNING: return EXTGAME::PlayerHUDColourRadioTuning[playerid];
         case HUD_COMPONENT_CLOCK:        return EXTGAME::PlayerHUDColourClock[playerid];
         case HUD_COMPONENT_MONEY_SYMBOL: return EXTGAME::PlayerHUDColourMoneySymbol[playerid];
     }
     return 0;
+}
+
+stock FlashPlayerWantedLevel(playerid, count = 1, intervalMs = 500, flashColor = 0x808080FF) {
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+        PR_UINT8, EXTENDEDGAME_PACKET_ID,
+        PR_UINT16, playerid,
+        PR_UINT8, EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL,
+        PR_UINT8, count,
+        PR_UINT32, intervalMs,
+        PR_UINT32, flashColor
+    );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock StopPlayerWantedLevelFlash(playerid) {
+    return FlashPlayerWantedLevel(playerid, 0, 0, 0);
 }
 
 /**
@@ -2867,7 +2956,7 @@ stock bool:IsPlayerInPauseMenu(playerid) {
  * HUD Colour Functions
  * =============================================================================
  */
-stock SetPlayerHUDComponentColor(playerid, componentid, colour) {
+stock SetPlayerHUDComponentColor(playerid, componentid, colour, extra = 0) {
     new hudComp = 0;
     switch (componentid) {
         case HUD_COLOUR_MONEY:          hudComp = HUD_COMPONENT_MONEY;
@@ -2882,10 +2971,10 @@ stock SetPlayerHUDComponentColor(playerid, componentid, colour) {
         case HUD_COLOUR_MONEY_SYMBOL:   hudComp = HUD_COMPONENT_MONEY_SYMBOL;
         default: return 0;
     }
-    return SetPlayerHUDComponentsColour(playerid, hudComp, colour);
+    return SetPlayerHUDComponentsColour(playerid, hudComp, colour, extra);
 }
 
-stock GetPlayerHUDComponentColor(playerid, componentid) {
+stock GetPlayerHUDComponentColor(playerid, componentid, extra = 0) {
     new hudComp = 0;
     switch (componentid) {
         case HUD_COLOUR_MONEY:          hudComp = HUD_COMPONENT_MONEY;
@@ -2900,7 +2989,7 @@ stock GetPlayerHUDComponentColor(playerid, componentid) {
         case HUD_COLOUR_MONEY_SYMBOL:   hudComp = HUD_COMPONENT_MONEY_SYMBOL;
         default: return 0;
     }
-    return GetPlayerHUDComponentColour(playerid, hudComp);
+    return GetPlayerHUDComponentColour(playerid, hudComp, extra);
 }
 
 /*
@@ -3009,7 +3098,7 @@ static stock EXTGAME::ClientPBarLabel[MAX_PLAYERS][MAX_CLIENT_PROGRESS_BARS][64]
 
 static stock EXTGAME::ResetClientPBars(playerid) {
     if (playerid < 0 || playerid >= MAX_PLAYERS) return;
-    for (new ProgressBar:i = 0; i < MAX_CLIENT_PROGRESS_BARS; i++) {
+    for (new ProgressBar:i = 0; _:i < MAX_CLIENT_PROGRESS_BARS; _:i++) {
         EXTGAME::ClientPBar[playerid][_:i][ePBarActive] = false;
         EXTGAME::ClientPBar[playerid][_:i][ePBarVisible] = false;
         EXTGAME::ClientPBar[playerid][_:i][ePBarFillColourEnd] = 0x2ECC71FF;
@@ -3103,6 +3192,11 @@ public OnPlayerDisconnect(playerid, reason) {
         EXTGAME::PlayerTextDrawRotation[playerid][_ptd][tdRotPivotX] = -1.0;
         EXTGAME::PlayerTextDrawRotation[playerid][_ptd][tdRotPivotY] = -1.0;
         EXTGAME::PlayerTextDrawRotation[playerid][_ptd][tdRotSpinSpeed] = 0.0;
+    }
+
+    EXTGAME::PlayerHUDColourWantedInactive[playerid] = EXTGAME::GlobalHUDColourWantedInactive;
+    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+        EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = EXTGAME::GlobalHUDColourWantedStars[starIdx];
     }
     #if defined EXTG_OnPlayerDisconnect
         return EXTG_OnPlayerDisconnect(playerid, reason);
@@ -3497,6 +3591,9 @@ static stock _InitPlayerExtendedGame(playerid) {
     EXTGAME::PlayerHUDColourMoney[playerid]       = EXTGAME::GlobalHUDColours[7];
     EXTGAME::PlayerHUDColourLaserDot[playerid]    = EXTGAME::GlobalHUDColours[8];
     EXTGAME::PlayerHUDColourWanted[playerid]      = EXTGAME::GlobalHUDColours[9];
+    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+        EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = EXTGAME::GlobalHUDColourWantedStars[starIdx];
+    }
     EXTGAME::PlayerHUDColourRadio[playerid]       = EXTGAME::GlobalHUDColours[10];
     EXTGAME::PlayerHUDColourRadioTuning[playerid] = EXTGAME::GlobalHUDColours[11];
     EXTGAME::PlayerHUDColourClock[playerid]       = EXTGAME::GlobalHUDColours[12];
@@ -3527,6 +3624,12 @@ static stock _InitPlayerExtendedGame(playerid) {
 
 public OnPlayerConnect(playerid) {
     _InitPlayerExtendedGame(playerid);
+
+    EXTGAME::PlayerHUDColourWantedInactive[playerid] = EXTGAME::GlobalHUDColourWantedInactive;
+    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++)
+    {
+        EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = EXTGAME::GlobalHUDColourWantedStars[starIdx];
+    }
 
     #if defined EXTG_OnPlayerConnect
         return EXTG_OnPlayerConnect(playerid);

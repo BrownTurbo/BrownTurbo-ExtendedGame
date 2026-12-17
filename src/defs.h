@@ -60,7 +60,7 @@ enum eExtendedGameAction : uint8_t {
 
 	// Actions 33..37: HUD Components Toggles & Coloring
 	EXTENDEDGAME_ACTION_TOGGLE_HUD_COMPONENTS = 33, // uint32_t hudComponents
-	EXTENDEDGAME_ACTION_SET_HUD_COMPONENTS_COLOUR = 34, // uint32_t hudComponents, uint32_t intColour
+	EXTENDEDGAME_ACTION_SET_HUD_COMPONENTS_COLOUR = 34, // uint32_t hudComponents, uint32_t intColour[, uint32_t extra]
 	EXTENDEDGAME_ACTION_SET_WATER_LEVEL = 35, // float level, uint8 flags (non-sea, sea, outside)
 	EXTENDEDGAME_ACTION_SET_WATER_WAVE_HEIGHT = 36, // float intensity percent (-1.0 or 0.0 to 100.0)
 	EXTENDEDGAME_ACTION_RESET_WATER_LEVEL = 37, // no payload
@@ -165,7 +165,18 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_PBAR_LSTYLE = 102, // uint8_t id, uint32_t color, float scale, uint8_t align
 	EXTENDEDGAME_ACTION_PBAR_GET = 103, // (Server -> Client) uint8_t id
 	EXTENDEDGAME_ACTION_PBAR_RESP = 104, // (Client -> Server) uint8_t id, uint8_t valid, ...
+	EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL = 105, // uint8_t count, uint32_t intervalMs, uint32_t flashColor
 };
+
+constexpr uint8_t MAX_WANTED_STARS = 6;
+constexpr uint8_t WANTED_STAR_ALL = 0;
+constexpr uint8_t WANTED_STAR_1 = 1;
+constexpr uint8_t WANTED_STAR_2 = 2;
+constexpr uint8_t WANTED_STAR_3 = 3;
+constexpr uint8_t WANTED_STAR_4 = 4;
+constexpr uint8_t WANTED_STAR_5 = 5;
+constexpr uint8_t WANTED_STAR_6 = 6;
+constexpr uint8_t WANTED_STAR_INACTIVE = 7;
 
 // Road Side Status
 constexpr uint8_t ROAD_STATUS_INVALID_NODE = 0;

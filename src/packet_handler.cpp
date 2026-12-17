@@ -138,12 +138,6 @@ bool OnReceivePacket(Packet* p)
 		return true;
 	}
 
-	if (!bHandshakeConfirmed) {
-		bHandshakeConfirmed = true;
-		s_handshakeRetryCount = 0;
-		ClientLog(LogLevel::Info, "Packet 252 received from server, handshake confirmed!");
-	}
-
 	// Construct BitStream over packet data
 	RakNet::BitStream bs(p->data, p->length, false);
 	bs.IgnoreBits(static_cast<int>(headerOffset * 8));
@@ -157,6 +151,12 @@ bool OnReceivePacket(Packet* p)
 	uint8_t actionId = 0;
 	if (!bs.Read(playerId) || !bs.Read(actionId)) {
 		return false;
+	}
+
+	if (!bHandshakeConfirmed && actionId != CJ_ACTION_HANDSHAKE_PING) {
+		bHandshakeConfirmed = true;
+		s_handshakeRetryCount = 0;
+		ClientLog(LogLevel::Info, "Packet received from server, handshake confirmed!");
 	}
 
 	ClientLog(LogLevel::Debug, std::format("Received Packet 252: playerId={}, actionId={}", playerId, static_cast<int>(actionId)));
@@ -363,9 +363,6 @@ bool OnReceivePacket(Packet* p)
 	}
 
 	case CJ_ACTION_HANDSHAKE_PING: {
-		if (bHandshakeConfirmed) {
-			break;
-		}
 		uint32_t challenge = 0;
 		if (bs.GetNumberOfUnreadBits() >= 32) {
 			bs.Read(challenge);
@@ -528,8 +525,22 @@ bool OnReceivePacket(Packet* p)
 	case EXTENDEDGAME_ACTION_SET_HUD_COMPONENTS_COLOUR: {
 		uint32_t hudComponents = 0;
 		uint32_t intColour = 0;
+		uint32_t extra = 0;
 		if (bs.Read(hudComponents) && bs.Read(intColour)) {
-			GameExtensions::SetPlayerHUDComponentsColour(hudComponents, intColour);
+			bs.Read(extra);
+			GameExtensions::SetPlayerHUDComponentsColour(hudComponents, intColour, extra);
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL: {
+		uint8_t count = 1;
+		uint32_t intervalMs = 500;
+		uint32_t flashColor = 0x808080FF;
+		if (bs.Read(count)) {
+			bs.Read(intervalMs);
+			bs.Read(flashColor);
+			GameExtensions::FlashWantedLevel(count, intervalMs, flashColor);
 		}
 		break;
 	}

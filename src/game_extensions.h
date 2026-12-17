@@ -70,8 +70,8 @@ float GetWaterWaveHeight();
 void TogglePlayerHUDComponents(uint32_t hudComponents);
 uint32_t GetPlayerHUDComponents();
 
-void SetPlayerHUDComponentsColour(uint32_t hudComponents, uint32_t intColour);
-uint32_t GetPlayerHUDComponentColour(uint32_t hudComponent);
+void SetPlayerHUDComponentsColour(uint32_t hudComponents, uint32_t intColour, uint32_t extra = 0);
+uint32_t GetPlayerHUDComponentColour(uint32_t hudComponent, uint32_t extra = 0);
 
 // Vision controls
 void ToggleNightVision(bool enable);
@@ -143,4 +143,14 @@ bool IsLocalPlayerInPauseMenu();
 // Reset when client disconnects
 void ClearAllStates();
 
+// Wanted Level Star Colours
+// star: 0 (WANTED_STAR_ALL) = all 6 stars, 1..6 = specific star (1 = rightmost, 6 = leftmost)
+// colour: 0xRRGGBBAA (0 = reset override; AA == 0 preserves GTA:SA native alpha/blinking)
+void SetWantedLevelStarColour(uint32_t colour);
+void SetWantedLevelStarColour(uint8_t star, uint32_t colour);
+uint32_t GetWantedLevelStarColour();
+uint32_t GetWantedLevelStarColour(uint8_t star);
+void ResetWantedLevelStarColours();
+void FlashWantedLevel(uint8_t count = 1, uint32_t intervalMs = 500, uint32_t flashColor = 0x808080FF);
+void StopWantedLevelFlash();
 }
