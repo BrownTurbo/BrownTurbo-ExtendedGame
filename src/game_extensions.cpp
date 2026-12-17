@@ -855,10 +855,11 @@ __declspec(naked) static void ThunkWantedColour()
 {
 	__asm {
         pop s_dwRetWanted
+        mov s_pRgbaWanted, edx
         call dword ptr [s_dwOrigWanted]
         push ecx
         push edx
-        push eax
+        push s_pRgbaWanted
         call ResolveWantedStarColor
         add esp, 4
         pop edx
@@ -2423,6 +2424,7 @@ void FlashWantedLevel(uint8_t count, uint32_t intervalMs, uint32_t flashColor)
 	s_nWantedFlashCycles = count;
 	s_nWantedFlashIntervalMs = intervalMs;
 	s_nWantedFlashColor = flashColor;
+	ClientLog(LogLevel::Info, "FlashWantedLevel: count={}, interval={}ms, color=0x{:08X}", count, intervalMs, flashColor);
 	HookCallSite(0x58DDD4, reinterpret_cast<void*>(&ThunkWantedColour), s_dwOrigWanted, "HUD wanted");
 }
 
