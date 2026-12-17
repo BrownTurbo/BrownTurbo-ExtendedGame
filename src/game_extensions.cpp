@@ -2,6 +2,7 @@
 #include "defs.h"
 #include "packet_handler.h"
 #include "utils.h"
+#include "wanted_star_fx.h"
 
 #include <game_sa/CAERadioTrackManager.h>
 #include <game_sa/CCamera.h>
@@ -132,12 +133,39 @@ static HUDColoursOverride g_HUDColours;
 
 static uint32_t s_nWantedStarDrawIndex = 0;
 static uint32_t s_nActiveWantedLevelForDraw = 0;
-static bool s_bWantedFlashing = false;
-static bool s_bWantedFlashOffPhase = false;
-static uint32_t s_nWantedFlashStartTick = 0;
-static uint32_t s_nWantedFlashCycles = 0;
-static uint32_t s_nWantedFlashIntervalMs = 500;
-static uint32_t s_nWantedFlashColor = 0x808080FF;
+struct WantedStarFlashState {
+	bool active = false;
+	bool offPhase = false;
+	bool infinite = false;
+	bool startOffPhase = true;
+	bool includeInactive = false;
+	bool wasActiveForWanted = false;
+	uint64_t startTick = 0;
+	uint32_t cycles = 0;
+	uint32_t intervalMs = 500;
+	uint32_t flashColor = 0x808080FF;
+};
+static WantedStarFlashState s_wantedStarFlash[MAX_WANTED_STARS];
+static bool s_bDrawingForcedInactiveSlots = false;
+static std::mutex s_wantedStateMutex;
+static uint32_t s_nWantedColorDrawIndex = 0;
+
+static WantedStarFX::LegacyStarRenderState QueryLegacyWantedStarState(std::size_t starIndex)
+{
+	WantedStarFX::LegacyStarRenderState out{};
+	std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+	out.inactiveColor       = g_HUDColours.wantedInactiveColor;
+	out.forcedInactiveSlots = s_bDrawingForcedInactiveSlots;
+	if (starIndex < MAX_WANTED_STARS) {
+		const WantedStarFlashState& f = s_wantedStarFlash[starIndex];
+		out.hasFlash        = f.active;
+		out.offPhase        = f.offPhase;
+		out.includeInactive = f.includeInactive;
+		out.flashColor      = f.flashColor;
+		out.starColor       = g_HUDColours.wantedStarColors[starIndex];
+	}
+	return out;
+}
 
 // Vision states
 static bool bNightVision = false;
@@ -501,6 +529,7 @@ static void keep_byte(uintptr_t address, bool targetState, bool& currentState)
 // Real callees of the hooked CALL sites (captured at install time, never assumed)
 static uintptr_t s_dwOrigWanted = 0, s_dwOrigRadio = 0, s_dwOrigRadioTuning = 0, s_dwOrigClock = 0, s_dwOrigMoneyPrint = 0;
 static uintptr_t s_dwOrigMoonA = 0, s_dwOrigMoonB = 0;
+static uint8_t* s_pRgbaWanted = nullptr;  // Captured pRgba pointer for wanted star color hook
 
 // Resolves the callee of an `E8 rel32` call site (0 if the site is not a CALL).
 static uintptr_t ResolveCallTarget(uintptr_t site)
@@ -789,7 +818,7 @@ static void RemovePedAnimsHook()
 }
 
 // Extended HUD Colour thunks (Wanted: 0x58DDD4, Radio Tuned: 0x4E9F9C, Radio Tuning: 0x4E9FB2, Clock: 0x58EBD5)
-static uint8_t s_aHudScratchWanted[4], s_aHudScratchRadio[4], s_aHudScratchRadioTuning[4], s_aHudScratchClock[4];
+static uint8_t s_aHudScratchWanted[MAX_WANTED_STARS][4], s_aHudScratchRadio[4], s_aHudScratchRadioTuning[4], s_aHudScratchClock[4];
 static uint8_t* __cdecl ResolveHudColor(uint32_t colorValue, uint8_t* pRgba, uint8_t* pScratch)
 {
 	if (colorValue == 0 || !pRgba)
@@ -822,32 +851,54 @@ static uint8_t* __cdecl ResolveHudColor(uint32_t colorValue, uint8_t* pRgba, uin
 		pOut[3] = a;
 	return pOut;
 }
+static uint8_t* ApplyTransparentAlpha(uint8_t* pRgba, uint8_t* pScratch)
+{
+	if (!pRgba || !IsReadableMemory(pRgba, 4))
+		return pRgba;
+	uint8_t* pOut = pRgba;
+	if (!IsOnCurrentStack(pRgba)) {
+		memcpy(pScratch, pRgba, 4);
+		pOut = pScratch;
+	}
+	pOut[3] = 0;
+	return pOut;
+}
+
 static uint8_t* __cdecl ResolveWantedStarColor(uint8_t* pRgba)
 {
-	const uint32_t starIdx = s_nWantedStarDrawIndex++;
+	if (WantedStarFX::WantedLvlManager::Instance().IsPrintHookInstalled()) {
+		return pRgba;
+	}
+
+	std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+	const uint32_t starIdx = s_nWantedColorDrawIndex++;
+	if (starIdx >= MAX_WANTED_STARS) {
+		return pRgba;
+	}
+
+	uint8_t* pScratch = s_aHudScratchWanted[starIdx];
 	const bool isActiveStar = (starIdx < s_nActiveWantedLevelForDraw);
+	const WantedStarFlashState& flash = s_wantedStarFlash[starIdx];
 
 	if (!isActiveStar) {
-		return ResolveHudColor(g_HUDColours.wantedInactiveColor, pRgba, s_aHudScratchWanted);
-	}
-
-	if (s_bWantedFlashing && s_bWantedFlashOffPhase) {
-		if (s_nWantedFlashColor == 0) {
-			uint8_t* pOut = pRgba;
-			if (pRgba && IsReadableMemory(pRgba, 4)) {
-				if (!IsOnCurrentStack(pRgba)) {
-					memcpy(s_aHudScratchWanted, pRgba, 4);
-					pOut = s_aHudScratchWanted;
-				}
-				pOut[3] = 0;
-			}
-			return pOut;
+		if (flash.active && flash.includeInactive && flash.offPhase) {
+			if (flash.flashColor == 0)
+				return ApplyTransparentAlpha(pRgba, pScratch);
+			return ResolveHudColor(flash.flashColor, pRgba, pScratch);
 		}
-		return ResolveHudColor(s_nWantedFlashColor, pRgba, s_aHudScratchWanted);
+		if (g_HUDColours.wantedInactiveColor == 0 && s_bDrawingForcedInactiveSlots) {
+			return ApplyTransparentAlpha(pRgba, pScratch);
+		}
+		return ResolveHudColor(g_HUDColours.wantedInactiveColor, pRgba, pScratch);
 	}
 
-	const uint32_t colorValue = (starIdx < MAX_WANTED_STARS) ? g_HUDColours.wantedStarColors[starIdx] : g_HUDColours.wantedColor;
-	return ResolveHudColor(colorValue, pRgba, s_aHudScratchWanted);
+	if (flash.active && flash.offPhase) {
+		if (flash.flashColor == 0)
+			return ApplyTransparentAlpha(pRgba, pScratch);
+		return ResolveHudColor(flash.flashColor, pRgba, pScratch);
+	}
+
+	return ResolveHudColor(g_HUDColours.wantedStarColors[starIdx], pRgba, pScratch);
 }
 
 static uint32_t s_dwRetWanted = 0;
@@ -1390,11 +1441,7 @@ static void Hooked_DrawCrossHairs()
 // 12. Hook for Wanted Stars (CHud::DrawWanted at 0x58D9A0)
 static void __cdecl Hooked_DrawWanted()
 {
-	if (!(nHUDComponents & HUD_COMPONENT_WANTED)) {
-		return; // Suppress wanted stars rendering
-	}
-
-	if (!g_origDrawWanted) {
+	if (!(nHUDComponents & HUD_COMPONENT_WANTED) || !g_origDrawWanted) {
 		return;
 	}
 
@@ -1407,38 +1454,84 @@ static void __cdecl Hooked_DrawWanted()
 	const uint32_t realWantedLevel = wanted->m_nWantedLevel;
 	const uint32_t realBeforeParole = wanted->m_nWantedLevelBeforeParole;
 	const uint32_t realLastChanged = wanted->m_nLastTimeWantedLevelChanged;
+	const uint64_t nowTick = GetTickCount64();
 
-	s_nWantedStarDrawIndex = 0;
-	s_nActiveWantedLevelForDraw = realWantedLevel;
+	bool anyFlashActive = false;
+	bool anyIncludeInactiveFlash = false;
+	bool hasLegacyInactiveColor = false;
 
-	// Advance custom flash state
-	if (s_bWantedFlashing) {
-		if (realWantedLevel == 0) {
-			StopWantedLevelFlash();
-		} else {
-			const uint32_t elapsed = GetTickCount() - s_nWantedFlashStartTick;
-			const uint32_t totalDuration = s_nWantedFlashCycles * 2U * s_nWantedFlashIntervalMs;
-			if (elapsed >= totalDuration) {
-				StopWantedLevelFlash();
-			} else {
-				const uint32_t phase = elapsed / s_nWantedFlashIntervalMs;
-				s_bWantedFlashOffPhase = ((phase % 2U) == 0U);
+	{
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		s_nWantedColorDrawIndex = 0;
+		s_nActiveWantedLevelForDraw = realWantedLevel;
+		hasLegacyInactiveColor = (g_HUDColours.wantedInactiveColor != 0);
+
+		for (uint32_t i = 0; i < MAX_WANTED_STARS; ++i) {
+			WantedStarFlashState& state = s_wantedStarFlash[i];
+			if (!state.active)
+				continue;
+
+			const bool isActiveSlot = (i < realWantedLevel);
+			if (isActiveSlot) {
+				state.wasActiveForWanted = true;
+			} else if (!state.includeInactive && state.wasActiveForWanted) {
+				state = WantedStarFlashState {};
+				continue;
+			}
+
+			if (state.intervalMs == 0) {
+				state = WantedStarFlashState {};
+				continue;
+			}
+
+			const uint64_t elapsed = (nowTick >= state.startTick) ? (nowTick - state.startTick) : 0ULL;
+			if (!state.infinite) {
+				const uint64_t totalDuration = static_cast<uint64_t>(state.cycles) * 2ULL * static_cast<uint64_t>(state.intervalMs);
+				if (elapsed >= totalDuration) {
+					state = WantedStarFlashState {};
+					continue;
+				}
+			}
+
+			const uint64_t phase = elapsed / static_cast<uint64_t>(state.intervalMs);
+			const bool evenPhase = ((phase % 2ULL) == 0ULL);
+			state.offPhase = state.startOffPhase ? evenPhase : !evenPhase;
+
+			anyFlashActive = true;
+			if (state.includeInactive) {
+				anyIncludeInactiveFlash = true;
 			}
 		}
 	}
 
-	const bool drawAllSixSlots = (realWantedLevel > 0 && g_HUDColours.wantedInactiveColor != 0);
-	if (drawAllSixSlots) {
-		wanted->m_nWantedLevel = MAX_WANTED_STARS;
-		wanted->m_nWantedLevelBeforeParole = MAX_WANTED_STARS;
+	bool fxForceAllSlots = false;
+	bool fxSuppressBlink = false;
+	const uint8_t maxStars = WantedStarFX::WantedLvlManager::Instance().BeginDrawWanted(
+		realWantedLevel, fxForceAllSlots, fxSuppressBlink);
+
+	const bool drawAllSlots = (realWantedLevel > 0 && hasLegacyInactiveColor) || anyIncludeInactiveFlash || fxForceAllSlots;
+
+	{
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		s_bDrawingForcedInactiveSlots = drawAllSlots;
 	}
 
-	// Suppress vanilla 2s star-change blink while custom flash or 6-slot inactive rendering is active
-	if (s_bWantedFlashing || drawAllSixSlots) {
+	if (drawAllSlots) {
+		wanted->m_nWantedLevel = maxStars;
+		wanted->m_nWantedLevelBeforeParole = maxStars;
+	}
+
+	if (anyFlashActive || drawAllSlots || fxSuppressBlink) {
 		wanted->m_nLastTimeWantedLevelChanged = 0;
 	}
 
 	g_origDrawWanted();
+
+	WantedStarFX::WantedLvlManager::Instance().EndDrawWanted();
+	{
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		s_bDrawingForcedInactiveSlots = false;
+	}
 
 	wanted->m_nWantedLevel = realWantedLevel;
 	wanted->m_nWantedLevelBeforeParole = realBeforeParole;
@@ -1468,7 +1561,7 @@ static void __fastcall Hooked_DisplayRadioName(CAERadioTrackManager* self, void*
 	}
 }
 
-bool Initialize()
+bool Initialize(HMODULE pluginModule)
 {
 	if (bInitialized)
 		return true;
@@ -1630,6 +1723,9 @@ bool Initialize()
 	InstallTrafficLightHooks();
 
 	EnsureJetpackLoaded();
+
+	WantedStarFX::WantedLvlManager::Instance().SetLegacyStarProvider(&QueryLegacyWantedStarState);
+	WantedStarFX::WantedLvlManager::Instance().Install(pluginModule);
 
 	bInitialized = true;
 	return true;
@@ -2008,6 +2104,8 @@ void Shutdown()
 	MH_DisableHook(reinterpret_cast<void*>(0x58D9A0));
 	MH_DisableHook(reinterpret_cast<void*>(0x4E9E50));
 
+	WantedStarFX::WantedLvlManager::Instance().Uninstall();
+
 	// Restore extended HUD color redirects
 	UnhookCallSite(0x58DDD4, s_dwOrigWanted);
 	UnhookCallSite(0x4E9F9C, s_dwOrigRadio);
@@ -2383,6 +2481,15 @@ void SetWantedLevelStarColour(uint8_t star, uint32_t colour)
 			HookCallSite(0x58DDD4, reinterpret_cast<void*>(&ThunkWantedColour), s_dwOrigWanted, "HUD wanted");
 		}
 		ClientLog(LogLevel::Info, std::format("Set wanted level star {} colour to 0x{:08X}", star, colour));
+		return;
+	}
+
+	if (star == WANTED_STAR_INACTIVE) {
+		g_HUDColours.wantedInactiveColor = colour;
+		if (colour != 0) {
+			HookCallSite(0x58DDD4, reinterpret_cast<void*>(&ThunkWantedColour), s_dwOrigWanted, "HUD wanted");
+		}
+		ClientLog(LogLevel::Info, std::format("Set wanted level inactive star colour to 0x{:08X}", colour));
 	}
 }
 
@@ -2397,8 +2504,10 @@ uint32_t GetWantedLevelStarColour(uint8_t star)
 		return g_HUDColours.wantedColor;
 	}
 	if (star >= 1 && star <= MAX_WANTED_STARS) {
-		const uint32_t starColour = g_HUDColours.wantedStarColors[star - 1];
-		return (starColour != 0) ? starColour : g_HUDColours.wantedColor;
+		return g_HUDColours.wantedStarColors[star - 1];
+	}
+	if (star == WANTED_STAR_INACTIVE) {
+		return g_HUDColours.wantedInactiveColor;
 	}
 	return 0;
 }
@@ -2406,32 +2515,110 @@ uint32_t GetWantedLevelStarColour(uint8_t star)
 void ResetWantedLevelStarColours()
 {
 	g_HUDColours.wantedColor = 0;
+	g_HUDColours.wantedInactiveColor = 0;
 	for (uint8_t i = 0; i < MAX_WANTED_STARS; ++i) {
 		g_HUDColours.wantedStarColors[i] = 0;
 	}
-	ClientLog(LogLevel::Info, "Reset all wanted level star colours to default");
+	ClientLog(LogLevel::Info, "Reset all wanted level star colours (including inactive) to default");
 }
 
-void FlashWantedLevel(uint8_t count, uint32_t intervalMs, uint32_t flashColor)
+void FlashWantedLevel(uint8_t count, uint32_t intervalMs, uint32_t flashColor, uint8_t starMask, uint8_t flags)
 {
-	if (count == 0 || intervalMs == 0) {
-		StopWantedLevelFlash();
+	const uint8_t clampedMask = static_cast<uint8_t>(starMask & WANTED_STAR_MASK_ALL);
+	if (clampedMask == 0) {
 		return;
 	}
-	s_bWantedFlashing = true;
-	s_bWantedFlashOffPhase = true;
-	s_nWantedFlashStartTick = GetTickCount();
-	s_nWantedFlashCycles = count;
-	s_nWantedFlashIntervalMs = intervalMs;
-	s_nWantedFlashColor = flashColor;
-	ClientLog(LogLevel::Info, "FlashWantedLevel: count={}, interval={}ms, color=0x{:08X}", count, intervalMs, flashColor);
+
+	const bool infinite = (flags & WANTED_FLASH_FLAG_INFINITE) != 0;
+	const bool startOn = (flags & WANTED_FLASH_FLAG_START_ON) != 0;
+	const bool includeInactive = (flags & WANTED_FLASH_FLAG_INCLUDE_INACTIVE) != 0;
+
+	if (intervalMs == 0 || (!infinite && count == 0)) {
+		StopWantedLevelFlash(clampedMask);
+		return;
+	}
+
+	const uint64_t nowTick = GetTickCount64();
+	uint32_t currentWantedLevel = 0U;
+	if (IsGameInitialized()) {
+		if (CWanted* wanted = FindPlayerWanted(-1)) {
+			currentWantedLevel = wanted->m_nWantedLevel;
+		}
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		for (uint8_t i = 0; i < MAX_WANTED_STARS; ++i) {
+			if ((clampedMask & (1U << i)) == 0) {
+				continue;
+			}
+			WantedStarFlashState& state = s_wantedStarFlash[i];
+			state.active = true;
+			state.infinite = infinite;
+			state.startOffPhase = !startOn;
+			state.offPhase = state.startOffPhase;
+			state.includeInactive = includeInactive;
+			state.wasActiveForWanted = (i < currentWantedLevel);
+			state.startTick = nowTick;
+			state.cycles = infinite ? 0U : count;
+			state.intervalMs = intervalMs;
+			state.flashColor = flashColor;
+ 		}
+	}
+
+	ClientLog(LogLevel::Info, std::format("FlashWantedLevel: mask=0x{:02X}, count={}, interval={}ms, color=0x{:08X}, flags=0x{:02X}", clampedMask, count, intervalMs, flashColor, flags));
 	HookCallSite(0x58DDD4, reinterpret_cast<void*>(&ThunkWantedColour), s_dwOrigWanted, "HUD wanted");
 }
 
-void StopWantedLevelFlash()
+void FlashWantedStar(uint8_t star, uint8_t count, uint32_t intervalMs, uint32_t flashColor, uint8_t flags)
 {
-	s_bWantedFlashing = false;
-	s_bWantedFlashOffPhase = false;
+	const uint8_t mask = WantedStarToMask(star);
+	if (mask == WANTED_STAR_MASK_NONE) {
+		return;
+	}
+	FlashWantedLevel(count, intervalMs, flashColor, mask, flags);
+}
+
+void StopWantedLevelFlash(uint8_t starMask)
+{
+	const uint8_t clampedMask = static_cast<uint8_t>(starMask & WANTED_STAR_MASK_ALL);
+	std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+	for (uint8_t i = 0; i < MAX_WANTED_STARS; ++i) {
+		if (clampedMask & (1U << i)) {
+			s_wantedStarFlash[i] = WantedStarFlashState {};
+		}
+	}
+}
+
+void StopWantedStarFlash(uint8_t star)
+{
+	const uint8_t mask = WantedStarToMask(star);
+	if (mask != WANTED_STAR_MASK_NONE) {
+		StopWantedLevelFlash(mask);
+	}
+}
+
+bool IsWantedStarFlashing(uint8_t star)
+{
+	if (star == WANTED_STAR_ALL) {
+		return GetWantedLevelFlashingMask() != WANTED_STAR_MASK_NONE;
+	}
+	if (star >= 1 && star <= MAX_WANTED_STARS) {
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		return s_wantedStarFlash[star - 1].active;
+	}
+	return false;
+}
+
+uint8_t GetWantedLevelFlashingMask()
+{
+	uint8_t mask = 0;
+	for (uint8_t i = 0; i < MAX_WANTED_STARS; ++i) {
+		if (s_wantedStarFlash[i].active) {
+			mask |= static_cast<uint8_t>(1U << i);
+		}
+	}
+	return mask;
 }
 
 void TogglePlayerHUDComponents(uint32_t hudComponents)
@@ -2871,9 +3058,15 @@ void ClearAllStates()
 
 	nHUDComponents = HUD_COMPONENT_ALL;
 	g_HUDColours = HUDColoursOverride();
-	s_nWantedStarDrawIndex = 0;
-	s_nActiveWantedLevelForDraw = 0;
+    {
+		std::lock_guard<std::mutex> lock(s_wantedStateMutex);
+		s_nWantedStarDrawIndex = 0;
+		s_nActiveWantedLevelForDraw = 0;
+		s_bDrawingForcedInactiveSlots = false;
+    }
 	StopWantedLevelFlash();
+
+	WantedStarFX::WantedLvlManager::Instance().ClearAllTransientState();
 
 	ApplyMoonPatch(true);
 	ApplyStarsPatch(true);

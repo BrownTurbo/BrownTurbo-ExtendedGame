@@ -2,11 +2,12 @@
 
 #include <cstdint>
 #include <string>
+#include <windows.h>
 
 namespace GameExtensions {
 
 // Lifecycle
-bool Initialize();
+bool Initialize(HMODULE pluginModule = nullptr);
 void Process();
 void Shutdown();
 
@@ -143,14 +144,18 @@ bool IsLocalPlayerInPauseMenu();
 // Reset when client disconnects
 void ClearAllStates();
 
-// Wanted Level Star Colours
-// star: 0 (WANTED_STAR_ALL) = all 6 stars, 1..6 = specific star (1 = rightmost, 6 = leftmost)
+// Wanted Level Star Colours & Per-Star Flashing
+// star: 0 (WANTED_STAR_ALL) = all 6 stars, 1..6 = specific star (1 = rightmost, 6 = leftmost), 7 (WANTED_STAR_INACTIVE) = inactive slots
 // colour: 0xRRGGBBAA (0 = reset override; AA == 0 preserves GTA:SA native alpha/blinking)
 void SetWantedLevelStarColour(uint32_t colour);
 void SetWantedLevelStarColour(uint8_t star, uint32_t colour);
 uint32_t GetWantedLevelStarColour();
 uint32_t GetWantedLevelStarColour(uint8_t star);
 void ResetWantedLevelStarColours();
-void FlashWantedLevel(uint8_t count = 1, uint32_t intervalMs = 500, uint32_t flashColor = 0x808080FF);
-void StopWantedLevelFlash();
+void FlashWantedLevel(uint8_t count = 1, uint32_t intervalMs = 500, uint32_t flashColor = 0x808080FF, uint8_t starMask = 0x3F, uint8_t flags = 0);
+void FlashWantedStar(uint8_t star, uint8_t count = 1, uint32_t intervalMs = 500, uint32_t flashColor = 0x808080FF, uint8_t flags = 0);
+void StopWantedLevelFlash(uint8_t starMask = 0x3F);
+void StopWantedStarFlash(uint8_t star);
+bool IsWantedStarFlashing(uint8_t star = 0);
+uint8_t GetWantedLevelFlashingMask();
 }

@@ -160,6 +160,52 @@
 #define EXTENDEDGAME_ACTION_PBAR_GET (103)
 #define EXTENDEDGAME_ACTION_PBAR_RESP (104)
 #define EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL (105)
+#define EXTENDEDGAME_ACTION_WANTED_FX_CONFIG          (106)
+#define EXTENDEDGAME_ACTION_WANTED_FX_SET_OVERRIDE    (107)
+#define EXTENDEDGAME_ACTION_WANTED_FX_CLEAR_OVERRIDE  (108)
+#define EXTENDEDGAME_ACTION_WANTED_FX_TRIGGER_BURST   (109)
+#define EXTENDEDGAME_ACTION_WANTED_FX_SET_TIER_STYLE  (110)
+#define EXTENDEDGAME_ACTION_WANTED_FX_GET_SNAPSHOT    (111)
+#define EXTENDEDGAME_ACTION_WANTED_FX_SNAPSHOT_RESP   (112)
+
+#define WANTED_FX_WAVEFORM_SOLID            (0)
+#define WANTED_FX_WAVEFORM_SQUARE           (1)
+#define WANTED_FX_WAVEFORM_SINE             (2)
+#define WANTED_FX_WAVEFORM_TRIANGLE         (3)
+#define WANTED_FX_WAVEFORM_SAWTOOTH         (4)
+#define WANTED_FX_WAVEFORM_DOUBLE_STROBE    (5)
+#define WANTED_FX_WAVEFORM_POLICE_SIREN     (6)
+#define WANTED_FX_WAVEFORM_RAINBOW_HUE      (7)
+
+#define WANTED_FX_SCOPE_ALL_ACTIVE          (0)
+#define WANTED_FX_SCOPE_TOP_STAR_ONLY       (1)
+#define WANTED_FX_SCOPE_PER_STAR_WAVE       (2)
+#define WANTED_FX_SCOPE_ALTERNATING_EVENODD (3)
+
+#define WANTED_FX_INACTIVE_KEEP_VANILLA     (0)
+#define WANTED_FX_INACTIVE_CUSTOM_COLOR     (1)
+#define WANTED_FX_INACTIVE_HIDE             (2)
+
+#define WANTED_FX_CLOCK_GAME_TIME_MS        (0)
+#define WANTED_FX_CLOCK_REAL_TIME_MS        (1)
+
+#define WANTED_FX_BURST_NONE                (0)
+#define WANTED_FX_BURST_LEVEL_INCREASED     (1)
+#define WANTED_FX_BURST_LEVEL_DECREASED     (2)
+#define WANTED_FX_BURST_LEVEL_CLEARED       (3)
+#define WANTED_FX_BURST_CRIME_REPORTED      (4)
+#define WANTED_FX_BURST_CHEAT_TRIGGERED     (5)
+
+#define WANTED_FX_TARGET_GLOBAL             (0xFF)
+#define WANTED_FX_TARGET_ALL_PER_STAR       (0xFE)
+#define WANTED_FX_TARGET_ALL_AND_BURST      (0xFD)
+
+#define WANTED_FX_STYLE_OVERRIDE_DROP       (1 << 0)
+#define WANTED_FX_STYLE_HIDE_OFF_PHASE      (1 << 1)
+#define WANTED_FX_STYLE_USE_HSV_BLEND       (1 << 2)
+#define WANTED_FX_STYLE_ALLOW_INACTIVE      (1 << 3)
+#define WANTED_FX_STYLE_DEFAULT_FLAGS       (WANTED_FX_STYLE_OVERRIDE_DROP | WANTED_FX_STYLE_ALLOW_INACTIVE)
+
 #define MAX_CLIENT_AUDIO_STREAM_URL_LENGTH                  (255)
 #define MAX_CLIENT_AUDIO_STREAMS                            (16)
 #define CLIENT_AUDIO_STREAM_FLAG_LOOP                       (1)
@@ -298,6 +344,22 @@ static stock EXTGAME::PlayerTextDrawRotation[MAX_PLAYERS][MAX_PLAYER_TEXT_DRAWS]
 #define WANTED_STAR_5                       (5)
 #define WANTED_STAR_6                       (6)
 #define WANTED_STAR_INACTIVE                (7)
+
+// Wanted Level Star Bitmasks (for per-star flashing; bit 0 = star 1 / rightmost, bit 5 = star 6 / leftmost)
+#define WANTED_STAR_MASK_NONE               (0x00)
+#define WANTED_STAR_MASK_1                  (1 << 0)
+#define WANTED_STAR_MASK_2                  (1 << 1)
+#define WANTED_STAR_MASK_3                  (1 << 2)
+#define WANTED_STAR_MASK_4                  (1 << 3)
+#define WANTED_STAR_MASK_5                  (1 << 4)
+#define WANTED_STAR_MASK_6                  (1 << 5)
+#define WANTED_STAR_MASK_ALL                (0x3F)
+
+// Wanted Level Flash Flags
+#define WANTED_FLASH_FLAG_NONE              (0x00)
+#define WANTED_FLASH_FLAG_INFINITE          (1 << 0) // Flash continuously until stopped (count ignored)
+#define WANTED_FLASH_FLAG_START_ON          (1 << 1) // Start on normal star color instead of flashColor
+#define WANTED_FLASH_FLAG_INCLUDE_INACTIVE  (1 << 2) // Allow flashing inactive star slots (star > wanted level)
 
 // HUD Component Colour Index Constants
 #define HUD_COLOUR_MONEY                    (0)
@@ -654,11 +716,15 @@ static stock _SyncPlayerExtendedGameSettings(playerid)
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_CROSSHAIR, EXTGAME::PlayerHUDColourCrosshair[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_MONEY, EXTGAME::PlayerHUDColourMoney[playerid]);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_LASERDOT, EXTGAME::PlayerHUDColourLaserDot[playerid]);
+    new savedWantedStars[MAX_WANTED_STARS];
+    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
+        savedWantedStars[starIdx] = EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx];
+    }
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWanted[playerid], WANTED_STAR_ALL);
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWantedInactive[playerid], WANTED_STAR_INACTIVE);
     for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
-        if (EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] != EXTGAME::PlayerHUDColourWanted[playerid]) {
-            SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx], starIdx + 1);
+        if (savedWantedStars[starIdx] != EXTGAME::PlayerHUDColourWanted[playerid]) {
+            SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, savedWantedStars[starIdx], starIdx + 1);
         }
     }
     SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_RADIO, EXTGAME::PlayerHUDColourRadio[playerid]);
@@ -2023,16 +2089,16 @@ stock SetPlayerHUDComponentsColour(playerid, hudComponents, intColour, extra = 0
         }
         for (new i = 0; i < MAX_PLAYERS; i++) {
             if (IsPlayerConnected(i))
-                _ApplyPlayerHUDColour(i, hudComponents, intColour);
+                _ApplyPlayerHUDColour(i, hudComponents, intColour, extra);
         }
         return 1;
     }
-    return _ApplyPlayerHUDColour(playerid, hudComponents, intColour);
+    return _ApplyPlayerHUDColour(playerid, hudComponents, intColour, extra);
 }
 
 stock SetPlayerWantedLevelColour(playerid, colour, extra = WANTED_STAR_ALL)
 {
-    if (extra < WANTED_STAR_ALL || extra > MAX_WANTED_STARS) return 0;
+    if ((extra < WANTED_STAR_ALL || extra > MAX_WANTED_STARS) && extra != WANTED_STAR_INACTIVE) return 0;
     return SetPlayerHUDComponentsColour(playerid, HUD_COMPONENT_WANTED, colour, extra);
 }
 
@@ -2041,12 +2107,138 @@ stock GetPlayerWantedLevelColour(playerid, extra = WANTED_STAR_ALL)
     return GetPlayerHUDComponentColour(playerid, HUD_COMPONENT_WANTED, extra);
 }
 
-stock ResetPlayerWantedStarColours(playerid)
+stock ResetPlayerWantedStarColours(playerid, bool:includeInactive = true)
 {
-    return SetPlayerWantedStarColour(playerid, WANTED_STAR_ALL, 0);
+    new ret = SetPlayerWantedLevelColour(playerid, 0, WANTED_STAR_ALL);
+    if (includeInactive) {
+        SetPlayerWantedLevelColour(playerid, 0, WANTED_STAR_INACTIVE);
+    }
+    return ret;
 }
 
-stock GetPlayerHUDComponentColour(playerid, hudComponent) {
+static stock WriteWantedFXStyle(BitStream:bs, primary, secondary, dropColor, edgeSize, waveform, scope, periodMs, Float:dutyCycle, Float:phaseStep, Float:minAlpha, Float:maxAlpha, Float:rainbowSpeedHz, styleFlags)
+{
+    BS_WriteValue(bs,
+                  PR_UINT32, primary,
+                  PR_UINT32, secondary,
+                  PR_UINT32, dropColor,
+                  PR_UINT8,  edgeSize & 0xFF,
+                  PR_UINT8,  waveform & 0xFF,
+                  PR_UINT8,  scope & 0xFF,
+                  PR_UINT32, periodMs,
+                  PR_FLOAT,  dutyCycle,
+                  PR_FLOAT,  phaseStep,
+                  PR_FLOAT,  minAlpha,
+                  PR_FLOAT,  maxAlpha,
+                  PR_FLOAT,  rainbowSpeedHz,
+                  PR_UINT8,  styleFlags & 0xFF
+                 );
+}
+
+stock SetPlayerWantedFXConfig(playerid, bool:enabled = true, clockSource = WANTED_FX_CLOCK_REAL_TIME_MS, inactivePolicy = WANTED_FX_INACTIVE_KEEP_VANILLA, inactiveColor = 0x3A404A90, inactiveDropColor = 0x00000080, inactiveEdgeSize = 1, bool:rightToLeft = true, bool:enableBursts = true, bool:usePredicates = true, bool:showInactiveWhenZero = false)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_CONFIG,
+                  PR_UINT8,  _:enabled,
+                  PR_UINT8,  clockSource & 0xFF,
+                  PR_UINT8,  inactivePolicy & 0xFF,
+                  PR_UINT32, inactiveColor,
+                  PR_UINT32, inactiveDropColor,
+                  PR_UINT8,  inactiveEdgeSize & 0xFF,
+                  PR_UINT8,  _:rightToLeft,
+                  PR_UINT8,  _:enableBursts,
+                  PR_UINT8,  _:usePredicates,
+                  PR_UINT8,  _:showInactiveWhenZero
+                 );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock SetPlayerWantedFXOverride(playerid, target, ttlMs, primary, secondary = 0xFF3333FF, dropColor = 0x000000DC, edgeSize = 2, waveform = WANTED_FX_WAVEFORM_POLICE_SIREN, scope = WANTED_FX_SCOPE_ALTERNATING_EVENODD, periodMs = 450, Float:dutyCycle = 0.5, Float:phaseStep = 0.1667, Float:minAlpha = 1.0, Float:maxAlpha = 1.0, Float:rainbowSpeedHz = 0.35, styleFlags = WANTED_FX_STYLE_DEFAULT_FLAGS)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_SET_OVERRIDE,
+                  PR_UINT8,  target & 0xFF,
+                  PR_UINT32, ttlMs
+                 );
+    WriteWantedFXStyle(bs, primary, secondary, dropColor, edgeSize, waveform, scope, periodMs, dutyCycle, phaseStep, minAlpha, maxAlpha, rainbowSpeedHz, styleFlags);
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock ClearPlayerWantedFXOverride(playerid, target = WANTED_FX_TARGET_ALL_AND_BURST)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_CLEAR_OVERRIDE,
+                  PR_UINT8,  target & 0xFF
+                 );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock TriggerPlayerWantedFXBurst(playerid, burstType, overrideDurationMs = 0)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_TRIGGER_BURST,
+                  PR_UINT8,  burstType & 0xFF,
+                  PR_UINT32, overrideDurationMs
+                 );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock SetPlayerWantedFXTierStyle(playerid, tier, primary, secondary = 0xFF3333FF, dropColor = 0x000000DC, edgeSize = 2, waveform = WANTED_FX_WAVEFORM_SOLID, scope = WANTED_FX_SCOPE_ALL_ACTIVE, periodMs = 600, Float:dutyCycle = 0.5, Float:phaseStep = 0.1667, Float:minAlpha = 1.0, Float:maxAlpha = 1.0, Float:rainbowSpeedHz = 0.35, styleFlags = WANTED_FX_STYLE_OVERRIDE_DROP)
+{
+    if (!IsPlayerConnected(playerid) || tier < 1 || tier > 6) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_SET_TIER_STYLE,
+                  PR_UINT8,  tier & 0xFF
+                 );
+    WriteWantedFXStyle(bs, primary, secondary, dropColor, edgeSize, waveform, scope, periodMs, dutyCycle, phaseStep, minAlpha, maxAlpha, rainbowSpeedHz, styleFlags);
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock RequestPlayerWantedFXSnapshot(playerid, requestId = 1)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    new BitStream:bs = BS_New();
+    BS_WriteValue(bs,
+                  PR_UINT8,  EXTENDEDGAME_PACKET_ID,
+                  PR_UINT16, playerid,
+                  PR_UINT8,  EXTENDEDGAME_ACTION_WANTED_FX_GET_SNAPSHOT,
+                  PR_UINT16, requestId & 0xFFFF
+                 );
+    PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
+    BS_Delete(bs);
+    return 1;
+}
+
+stock GetPlayerHUDComponentColour(playerid, hudComponent, extra = 0) {
     if (!IsPlayerConnected(playerid)) return 0;
     switch (hudComponent) {
         case HUD_COMPONENT_AMMO:         return EXTGAME::PlayerHUDColourAmmo[playerid];
@@ -2072,8 +2264,16 @@ stock GetPlayerHUDComponentColour(playerid, hudComponent) {
     return 0;
 }
 
-stock FlashPlayerWantedLevel(playerid, count = 1, intervalMs = 500, flashColor = 0x808080FF) {
+static stock EXTGAME::WantedStarToMask(star) {
+    if (star == WANTED_STAR_ALL) return WANTED_STAR_MASK_ALL;
+    if (star >= WANTED_STAR_1 && star <= WANTED_STAR_6) return (1 << (star - 1));
+    return WANTED_STAR_MASK_NONE;
+}
+
+stock FlashPlayerWantedLevel(playerid, count = 1, intervalMs = 500, flashColor = 0x808080FF, starMask = WANTED_STAR_MASK_ALL, flags = WANTED_FLASH_FLAG_NONE) {
     if (!IsPlayerConnected(playerid)) return 0;
+    new clampedMask = starMask & WANTED_STAR_MASK_ALL;
+    if (clampedMask == WANTED_STAR_MASK_NONE) return 0;
     new BitStream:bs = BS_New();
     BS_WriteValue(bs,
         PR_UINT8, EXTENDEDGAME_PACKET_ID,
@@ -2081,15 +2281,37 @@ stock FlashPlayerWantedLevel(playerid, count = 1, intervalMs = 500, flashColor =
         PR_UINT8, EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL,
         PR_UINT8, count,
         PR_UINT32, intervalMs,
-        PR_UINT32, flashColor
+        PR_UINT32, flashColor,
+        PR_UINT8, clampedMask,
+        PR_UINT8, flags & 0xFF
     );
     PR_SendPacket(bs, playerid, PR_HIGH_PRIORITY, PR_RELIABLE_ORDERED);
     BS_Delete(bs);
     return 1;
 }
 
+stock FlashPlayerWantedStars(playerid, starMask, count = 1, intervalMs = 500, flashColor = 0x808080FF, flags = WANTED_FLASH_FLAG_NONE) {
+    return FlashPlayerWantedLevel(playerid, count, intervalMs, flashColor, starMask, flags);
+}
+
+stock FlashPlayerWantedStar(playerid, star, count = 1, intervalMs = 500, flashColor = 0x808080FF, flags = WANTED_FLASH_FLAG_NONE) {
+    new mask = EXTGAME::WantedStarToMask(star);
+    if (mask == WANTED_STAR_MASK_NONE) return 0;
+    return FlashPlayerWantedLevel(playerid, count, intervalMs, flashColor, mask, flags);
+}
+
+stock StopPlayerWantedStarsFlash(playerid, starMask) {
+    return FlashPlayerWantedLevel(playerid, 0, 0, 0, starMask, WANTED_FLASH_FLAG_NONE);
+}
+
+stock StopPlayerWantedStarFlash(playerid, star = WANTED_STAR_ALL) {
+    new mask = EXTGAME::WantedStarToMask(star);
+    if (mask == WANTED_STAR_MASK_NONE) return 0;
+    return StopPlayerWantedStarsFlash(playerid, mask);
+}
+
 stock StopPlayerWantedLevelFlash(playerid) {
-    return FlashPlayerWantedLevel(playerid, 0, 0, 0);
+    return StopPlayerWantedStarsFlash(playerid, WANTED_STAR_MASK_ALL);
 }
 
 /**
@@ -3591,6 +3813,7 @@ static stock _InitPlayerExtendedGame(playerid) {
     EXTGAME::PlayerHUDColourMoney[playerid]       = EXTGAME::GlobalHUDColours[7];
     EXTGAME::PlayerHUDColourLaserDot[playerid]    = EXTGAME::GlobalHUDColours[8];
     EXTGAME::PlayerHUDColourWanted[playerid]      = EXTGAME::GlobalHUDColours[9];
+    EXTGAME::PlayerHUDColourWantedInactive[playerid] = EXTGAME::GlobalHUDColourWantedInactive;
     for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++) {
         EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = EXTGAME::GlobalHUDColourWantedStars[starIdx];
     }
@@ -3624,12 +3847,6 @@ static stock _InitPlayerExtendedGame(playerid) {
 
 public OnPlayerConnect(playerid) {
     _InitPlayerExtendedGame(playerid);
-
-    EXTGAME::PlayerHUDColourWantedInactive[playerid] = EXTGAME::GlobalHUDColourWantedInactive;
-    for (new starIdx = 0; starIdx < MAX_WANTED_STARS; starIdx++)
-    {
-        EXTGAME::PlayerHUDColourWantedStars[playerid][starIdx] = EXTGAME::GlobalHUDColourWantedStars[starIdx];
-    }
 
     #if defined EXTG_OnPlayerConnect
         return EXTG_OnPlayerConnect(playerid);

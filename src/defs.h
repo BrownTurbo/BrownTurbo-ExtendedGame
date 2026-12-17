@@ -165,7 +165,16 @@ enum eExtendedGameAction : uint8_t {
 	EXTENDEDGAME_ACTION_PBAR_LSTYLE = 102, // uint8_t id, uint32_t color, float scale, uint8_t align
 	EXTENDEDGAME_ACTION_PBAR_GET = 103, // (Server -> Client) uint8_t id
 	EXTENDEDGAME_ACTION_PBAR_RESP = 104, // (Client -> Server) uint8_t id, uint8_t valid, ...
-	EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL = 105, // uint8_t count, uint32_t intervalMs, uint32_t flashColor
+	EXTENDEDGAME_ACTION_FLASH_WANTED_LEVEL = 105, // uint8_t count, uint32_t intervalMs, uint32_t flashColor[, uint8_t starMask[, uint8_t flags]]
+
+	// Actions 106..112: WantedStarFX extended styling, overrides, bursts & telemetry
+	EXTENDEDGAME_ACTION_WANTED_FX_CONFIG = 106,
+	EXTENDEDGAME_ACTION_WANTED_FX_SET_OVERRIDE = 107,
+	EXTENDEDGAME_ACTION_WANTED_FX_CLEAR_OVERRIDE = 108,
+	EXTENDEDGAME_ACTION_WANTED_FX_TRIGGER_BURST = 109,
+	EXTENDEDGAME_ACTION_WANTED_FX_SET_TIER_STYLE = 110,
+	EXTENDEDGAME_ACTION_WANTED_FX_GET_SNAPSHOT = 111,
+	EXTENDEDGAME_ACTION_WANTED_FX_SNAPSHOT_RESP = 112,
 };
 
 constexpr uint8_t MAX_WANTED_STARS = 6;
@@ -177,6 +186,41 @@ constexpr uint8_t WANTED_STAR_4 = 4;
 constexpr uint8_t WANTED_STAR_5 = 5;
 constexpr uint8_t WANTED_STAR_6 = 6;
 constexpr uint8_t WANTED_STAR_INACTIVE = 7;
+
+// Wanted Level Star Bitmasks (for per-star flashing; bit 0 = star 1 / rightmost, bit 5 = star 6 / leftmost)
+constexpr uint8_t WANTED_STAR_MASK_NONE = 0x00;
+constexpr uint8_t WANTED_STAR_MASK_1 = (1U << 0);
+constexpr uint8_t WANTED_STAR_MASK_2 = (1U << 1);
+constexpr uint8_t WANTED_STAR_MASK_3 = (1U << 2);
+constexpr uint8_t WANTED_STAR_MASK_4 = (1U << 3);
+constexpr uint8_t WANTED_STAR_MASK_5 = (1U << 4);
+constexpr uint8_t WANTED_STAR_MASK_6 = (1U << 5);
+constexpr uint8_t WANTED_STAR_MASK_ALL = 0x3F;
+
+// Wanted Level Flash Flags
+constexpr uint8_t WANTED_FLASH_FLAG_NONE = 0x00;
+constexpr uint8_t WANTED_FLASH_FLAG_INFINITE = (1U << 0); // Flash continuously until stopped (count ignored)
+constexpr uint8_t WANTED_FLASH_FLAG_START_ON = (1U << 1); // Start on normal star color instead of flashColor
+constexpr uint8_t WANTED_FLASH_FLAG_INCLUDE_INACTIVE = (1U << 2); // Allow flashing inactive star slots (star > wanted level)
+
+constexpr uint8_t MAX_WANTED_STAR_SLOTS = 16;
+constexpr uint8_t WANTED_FX_TARGET_GLOBAL = 0xFF;
+constexpr uint8_t WANTED_FX_TARGET_ALL_PER_STAR = 0xFE;
+constexpr uint8_t WANTED_FX_TARGET_ALL_AND_BURST = 0xFD;
+
+constexpr uint8_t WANTED_FX_STYLE_FLAG_OVERRIDE_DROP = (1U << 0);
+constexpr uint8_t WANTED_FX_STYLE_FLAG_HIDE_OFF_PHASE = (1U << 1);
+constexpr uint8_t WANTED_FX_STYLE_FLAG_USE_HSV_BLEND = (1U << 2);
+constexpr uint8_t WANTED_FX_STYLE_FLAG_ALLOW_INACTIVE = (1U << 3);
+
+constexpr uint8_t WantedStarToMask(uint8_t star)
+{
+	if (star == WANTED_STAR_ALL)
+		return WANTED_STAR_MASK_ALL;
+	if (star >= WANTED_STAR_1 && star <= WANTED_STAR_6)
+		return static_cast<uint8_t>(1U << (star - 1));
+	return WANTED_STAR_MASK_NONE;
+}
 
 // Road Side Status
 constexpr uint8_t ROAD_STATUS_INVALID_NODE = 0;

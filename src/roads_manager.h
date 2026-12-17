@@ -1,7 +1,7 @@
 #pragma once
 
 #include "defs.h"
-#include <CVector.h>
+#include <game/CVector.h>
 #include <cstdint>
 #include <memory>
 #include <mutex>

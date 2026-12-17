@@ -4,7 +4,7 @@
 
 #include <CFont.h>
 #include <CHud.h>
-#include <CRGBA.h>
+#include <game/game/CRGBA.h>
 #include <CRect.h>
 #include <CSprite2d.h>
 #include <MinHook.h>

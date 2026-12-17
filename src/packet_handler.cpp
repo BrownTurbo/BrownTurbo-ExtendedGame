@@ -9,6 +9,7 @@
 #include "textdraw_rotation.h"
 #include "utils.h"
 #include "water_zones.h"
+#include "wanted_star_fx.h"
 
 #include <game_sa/CKeyGen.h>
 #include <game_sa/CPed.h>
@@ -90,6 +91,40 @@ static bool ReadPacketString(RakNet::BitStream& bs, std::string& outStr, size_t 
 	bs.Read(buf, len);
 	buf[len] = '\0';
 	outStr.assign(buf, len);
+	return true;
+}
+
+static bool ReadWantedStarStyle(RakNet::BitStream& bs, WantedStarFX::StarStyle& out)
+{
+	uint32_t primary = 0, secondary = 0, dropColor = 0, periodMs = 600;
+	int8_t edgeSize = -1;
+	uint8_t waveform = 0, scope = 0, styleFlags = 0;
+	float dutyCycle = 0.5f, phaseStep = 0.1667f, minAlpha = 1.0f, maxAlpha = 1.0f, rainbowSpeedHz = 0.35f;
+
+	if (!bs.Read(primary) || !bs.Read(secondary) || !bs.Read(dropColor) || !bs.Read(edgeSize) || !bs.Read(waveform) || !bs.Read(scope) || !bs.Read(periodMs) || !bs.Read(dutyCycle) || !bs.Read(phaseStep) || !bs.Read(minAlpha) || !bs.Read(maxAlpha) || !bs.Read(rainbowSpeedHz) || !bs.Read(styleFlags)) {
+		return false;
+	}
+
+	auto finiteOr = [](float v, float fallback) {
+		return std::isfinite(v) ? v : fallback;
+	};
+
+	out.primary = WantedStarFX::RGBA::FromHex(primary);
+	out.secondary = WantedStarFX::RGBA::FromHex(secondary);
+	out.dropColor = WantedStarFX::RGBA::FromHex(dropColor);
+	out.edgeSize = edgeSize;
+	out.waveform = static_cast<WantedStarFX::FlashWaveform>(std::clamp<int>(waveform, 0, static_cast<int>(WantedStarFX::FlashWaveform::RainbowHue)));
+	out.scope = static_cast<WantedStarFX::StarScope>(std::clamp<int>(scope, 0, static_cast<int>(WantedStarFX::StarScope::AlternatingEvenOdd)));
+	out.periodMs = (std::max)(50u, periodMs);
+	out.dutyCycle = std::clamp(finiteOr(dutyCycle, 0.5f), 0.0f, 1.0f);
+	out.phaseStep = finiteOr(phaseStep, 0.1667f);
+	out.minAlphaFactor = std::clamp(finiteOr(minAlpha, 1.0f), 0.0f, 1.0f);
+	out.maxAlphaFactor = std::clamp(finiteOr(maxAlpha, 1.0f), 0.0f, 1.0f);
+	out.rainbowSpeedHz = (std::max)(0.01f, finiteOr(rainbowSpeedHz, 0.35f));
+	out.overrideDropColor = (styleFlags & WANTED_FX_STYLE_FLAG_OVERRIDE_DROP) != 0;
+	out.hideOnOffPhase = (styleFlags & WANTED_FX_STYLE_FLAG_HIDE_OFF_PHASE) != 0;
+	out.useHsvBlend = (styleFlags & WANTED_FX_STYLE_FLAG_USE_HSV_BLEND) != 0;
+	out.allowInactive = (styleFlags & WANTED_FX_STYLE_FLAG_ALLOW_INACTIVE) != 0;
 	return true;
 }
 
@@ -514,7 +549,7 @@ bool OnReceivePacket(Packet* p)
 		uint32_t hudComponents = HUD_COMPONENT_ALL;
 		if (bs.Read(hudComponents)) {
 			if (hudComponents != lasthudComponents) {
-				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_RAINBOW: components=0x{:08X}", hudComponents));
+				ClientLog(LogLevel::Info, std::format("EXTENDEDGAME_ACTION_TOGGLE_HUD_COMPONENTS: components=0x{:08X}", hudComponents));
 				lasthudComponents = hudComponents;
 			}
             GameExtensions::TogglePlayerHUDComponents(hudComponents);
@@ -537,11 +572,124 @@ bool OnReceivePacket(Packet* p)
 		uint8_t count = 1;
 		uint32_t intervalMs = 500;
 		uint32_t flashColor = 0x808080FF;
+		uint8_t starMask = WANTED_STAR_MASK_ALL;
+		uint8_t flags = WANTED_FLASH_FLAG_NONE;
 		if (bs.Read(count)) {
-			bs.Read(intervalMs);
-			bs.Read(flashColor);
-			GameExtensions::FlashWantedLevel(count, intervalMs, flashColor);
+			if (bs.GetNumberOfUnreadBits() >= 32) {
+				bs.Read(intervalMs);
+			}
+			if (bs.GetNumberOfUnreadBits() >= 32) {
+				bs.Read(flashColor);
+			}
+			if (bs.GetNumberOfUnreadBits() >= 8) {
+				bs.Read(starMask);
+			}
+			if (bs.GetNumberOfUnreadBits() >= 8) {
+				bs.Read(flags);
+			}
+			GameExtensions::FlashWantedLevel(count, intervalMs, flashColor, starMask, flags);
 		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_CONFIG: {
+		uint8_t enabled = 1, clockSource = 1, inactivePolicy = 0, rtl = 1, bursts = 1, preds = 1, showZero = 0;
+		int8_t inactiveEdge = 1;
+		uint32_t inactiveColor = 0, inactiveDrop = 0;
+		if (bs.Read(enabled) && bs.Read(clockSource) && bs.Read(inactivePolicy) && bs.Read(inactiveColor) && bs.Read(inactiveDrop) && bs.Read(inactiveEdge) && bs.Read(rtl) && bs.Read(bursts) && bs.Read(preds) && bs.Read(showZero)) {
+			WantedStarFX::WantedLvlManager::Instance().ConfigureRuntime(
+				enabled != 0,
+				static_cast<WantedStarFX::ClockSource>(std::clamp<int>(clockSource, 0, 1)),
+				static_cast<WantedStarFX::InactiveStarPolicy>(std::clamp<int>(inactivePolicy, 0, 2)),
+				WantedStarFX::RGBA::FromHex(inactiveColor),
+				WantedStarFX::RGBA::FromHex(inactiveDrop),
+				inactiveEdge,
+				rtl != 0, bursts != 0, preds != 0, showZero != 0);
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_SET_OVERRIDE: {
+		uint8_t target = WANTED_FX_TARGET_GLOBAL;
+		uint32_t ttlMs = 0;
+		WantedStarFX::StarStyle style {};
+		if (bs.Read(target) && bs.Read(ttlMs) && ReadWantedStarStyle(bs, style)) {
+			auto& fx = WantedStarFX::WantedLvlManager::Instance();
+			if (target == WANTED_FX_TARGET_GLOBAL) {
+				fx.SetManualOverride(style, ttlMs);
+			} else if (target == WANTED_FX_TARGET_ALL_PER_STAR) {
+				for (std::size_t i = 0; i < MAX_WANTED_STAR_SLOTS; ++i) {
+					fx.SetPerStarOverride(i, style, ttlMs);
+				}
+			} else if (target < MAX_WANTED_STAR_SLOTS) {
+				fx.SetPerStarOverride(target, style, ttlMs);
+			}
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_CLEAR_OVERRIDE: {
+		uint8_t target = WANTED_FX_TARGET_ALL_AND_BURST;
+		if (bs.Read(target)) {
+			auto& fx = WantedStarFX::WantedLvlManager::Instance();
+			if (target == WANTED_FX_TARGET_GLOBAL)
+				fx.ClearManualOverride();
+			else if (target == WANTED_FX_TARGET_ALL_PER_STAR)
+				fx.ClearAllPerStarOverrides();
+			else if (target == WANTED_FX_TARGET_ALL_AND_BURST)
+				fx.ClearAllTransientState();
+			else if (target < MAX_WANTED_STAR_SLOTS)
+				fx.ClearPerStarOverride(target);
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_TRIGGER_BURST: {
+		uint8_t burstType = 0;
+		uint32_t durationMs = 0;
+		if (bs.Read(burstType)) {
+			bs.Read(durationMs);
+			WantedStarFX::WantedLvlManager::Instance().TriggerBurst(
+				static_cast<WantedStarFX::BurstEventType>(burstType),
+				durationMs > 0 ? std::optional<std::uint32_t>(durationMs) : std::nullopt);
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_SET_TIER_STYLE: {
+		uint8_t tier = 0;
+		WantedStarFX::StarStyle style {};
+		if (bs.Read(tier) && ReadWantedStarStyle(bs, style) && tier < static_cast<uint8_t>(WantedStarFX::EscalationTier::Count)) {
+			WantedStarFX::WantedLvlManager::Instance().SetTierStyle(
+				static_cast<WantedStarFX::EscalationTier>(tier), style);
+		}
+		break;
+	}
+
+	case EXTENDEDGAME_ACTION_WANTED_FX_GET_SNAPSHOT: {
+		uint16_t requestId = 0;
+		if (!bs.Read(requestId))
+			break;
+
+		const auto snap = WantedStarFX::WantedLvlManager::Instance().GetLastSnapshot();
+		const uint8_t flags = (snap.miamiVice ? 1u : 0u) | (snap.swat ? 2u : 0u) | (snap.fbi ? 4u : 0u) | (snap.army ? 8u : 0u) | (snap.detoursActive ? 16u : 0u);
+
+		RakNet::BitStream reply;
+		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_PACKET_ID));
+		reply.Write(static_cast<uint16_t>(CJ_LOCAL_PLAYER_ID));
+		reply.Write(static_cast<uint8_t>(EXTENDEDGAME_ACTION_WANTED_FX_SNAPSHOT_RESP));
+		reply.Write(requestId);
+		reply.Write(static_cast<uint8_t>(snap.installed ? 1 : 0));
+		reply.Write(static_cast<uint8_t>(snap.enabled ? 1 : 0));
+		reply.Write(snap.maxStars);
+		reply.Write(static_cast<int32_t>(snap.wantedLevel));
+		reply.Write(static_cast<int32_t>(snap.numHelis));
+		reply.Write(flags);
+		reply.Write(static_cast<uint8_t>(snap.tier));
+		reply.Write(static_cast<uint8_t>(snap.activeBurst));
+		reply.Write(static_cast<uint16_t>(GameExtensions::GetWantedLevelFlashingMask()));
+		// Send using the same call already used at the end of EXTENDEDGAME_ACTION_PBAR_GET:
+		rakhook::send(&reply, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
 		break;
 	}
 
