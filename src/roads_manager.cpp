@@ -4,18 +4,18 @@
 #include "packet_handler.h"
 #include "utils.h"
 
-#include <CAutoPilot.h>
-#include <CCarPathLink.h>
-#include <CColPoint.h>
-#include <CHud.h>
-#include <CMessages.h>
-#include <CObject.h>
-#include <CPathFind.h>
-#include <CPathNode.h>
-#include <CPed.h>
-#include <CPools.h>
-#include <CVehicle.h>
-#include <CWorld.h>
+#include <game_sa/CAutoPilot.h>
+#include <game_sa/CCarPathLink.h>
+#include <game_sa/CColPoint.h>
+#include <game_sa/CHud.h>
+#include <game_sa/CMessages.h>
+#include <game_sa/CObject.h>
+#include <game_sa/CPathFind.h>
+#include <game_sa/CPathNode.h>
+#include <game_sa/CPed.h>
+#include <game_sa/CPools.h>
+#include <game_sa/CVehicle.h>
+#include <game_sa/CWorld.h>
 #include <common.h>
 
 #include <algorithm>

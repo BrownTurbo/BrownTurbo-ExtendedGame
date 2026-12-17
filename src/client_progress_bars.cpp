@@ -2,11 +2,11 @@
 
 #include "utils.h"
 
-#include <CFont.h>
-#include <CHud.h>
-#include <game/game/CRGBA.h>
-#include <CRect.h>
-#include <CSprite2d.h>
+#include <game_sa/CFont.h>
+#include <game_sa/CHud.h>
+#include <game/CRGBA.h>
+#include <game_sa/CRect.h>
+#include <game_sa/CSprite2d.h>
 #include <MinHook.h>
 #include <RenderWare.h>
 #include <rwplcore.h>

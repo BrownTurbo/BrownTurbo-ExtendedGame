@@ -3,16 +3,16 @@
 #include "roads_manager.h"
 #include "utils.h"
 
-#include <CHud.h>
-#include <CMenuManager.h>
-#include <CMessages.h>
-#include <CNodeAddress.h>
-#include <CPathFind.h>
-#include <CPathNode.h>
-#include <CPed.h>
-#include <CRadar.h>
-#include <CSprite2d.h>
-#include <CVehicle.h>
+#include <game_sa/CHud.h>
+#include <game_sa/CMenuManager.h>
+#include <game_sa/CMessages.h>
+#include <game_sa/CNodeAddress.h>
+#include <game_sa/CPathFind.h>
+#include <game_sa/CPed.h>
+#include <game_sa/CRadar.h>
+#include <game_sa/CSprite2d.h>
+#include <game_sa/CPathNode.h>
+#include <game_sa/CVehicle.h>
 #include <RenderWare.h>
 #include <common.h>
 

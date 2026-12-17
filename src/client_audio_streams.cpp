@@ -2,7 +2,7 @@
 
 #include "utils.h"
 
-#include <CCamera.h>
+#include <game_sa/CCamera.h>
 #include <RenderWare.h>
 #include <bass.h>
 
