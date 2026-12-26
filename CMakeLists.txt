@@ -238,17 +238,16 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${SAMPAPI_DIR}/include/sampap
 target_include_directories(${PROJECT_NAME} PRIVATE ${RAKHOOK_DIR}/lib/minhook/include)
 target_include_directories(${PROJECT_NAME} PRIVATE ${RAKHOOK_DIR}/include)
 
-find_package(OpenSSL REQUIRED)
-
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d9
 	minhook
     sampapi
     rakhook
 	trickedTargets
-    OpenSSL::SSL
-    OpenSSL::Crypto
+    ws2_32
 )
+
+target_link_options(${PROJECT_NAME} PRIVATE /NODEFAULTLIB:Ws2_32.lib)
 
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 	COMMAND "${CMAKE_COMMAND}" -E copy_if_different

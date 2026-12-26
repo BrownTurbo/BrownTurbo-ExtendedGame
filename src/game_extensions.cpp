@@ -901,6 +901,21 @@ static uint8_t* __cdecl ResolveWantedStarColor(uint8_t* pRgba)
 	return ResolveHudColor(g_HUDColours.wantedStarColors[starIdx], pRgba, pScratch);
 }
 
+static uint8_t* __cdecl ApplyRadioHudColor(uint8_t* pRgba)
+{
+	return ResolveHudColor(g_HUDColours.radioColor, pRgba, s_aHudScratchRadio);
+}
+
+static uint8_t* __cdecl ApplyRadioTuningHudColor(uint8_t* pRgba)
+{
+	return ResolveHudColor(g_HUDColours.radioTuningColor, pRgba, s_aHudScratchRadioTuning);
+}
+
+static uint8_t* __cdecl ApplyClockHudColor(uint8_t* pRgba)
+{
+	return ResolveHudColor(g_HUDColours.clockColor, pRgba, s_aHudScratchClock);
+}
+
 static uint32_t s_dwRetWanted = 0;
 __declspec(naked) static void ThunkWantedColour()
 {
@@ -923,39 +938,35 @@ __declspec(naked) static void ThunkWantedColour()
 static uint32_t s_dwRetRadio = 0;
 __declspec(naked) static void ThunkRadioColour()
 {
-	__asm {
-        pop s_dwRetRadio
+    __asm {
+        pop dword ptr [s_dwRetRadio]
         call dword ptr [s_dwOrigRadio]
         push ecx
         push edx
-        push offset s_aHudScratchRadio
         push eax
-        push g_HUDColours.radioColor
-        call ResolveHudColor
-        add esp, 12
+        call ApplyRadioHudColor
+        add esp, 4
         pop edx
         pop ecx
-        push s_dwRetRadio
+        push dword ptr [s_dwRetRadio]
         ret
-	}
+    }
 }
 
 static uint32_t s_dwRetRadioTuning = 0;
 __declspec(naked) static void ThunkRadioTuningColour()
 {
 	__asm {
-        pop s_dwRetRadioTuning
+        pop dword ptr [s_dwRetRadioTuning]
         call dword ptr [s_dwOrigRadioTuning]
         push ecx
         push edx
-        push offset s_aHudScratchRadioTuning
         push eax
-        push g_HUDColours.radioTuningColor
-        call ResolveHudColor
-        add esp, 12
+        call ApplyRadioTuningHudColor
+        add esp, 4
         pop edx
         pop ecx
-        push s_dwRetRadioTuning
+        push dword ptr [s_dwRetRadioTuning]
         ret
 	}
 }
@@ -964,18 +975,16 @@ static uint32_t s_dwRetClock = 0;
 __declspec(naked) static void ThunkClockColour()
 {
 	__asm {
-        pop s_dwRetClock
+        pop dword ptr [s_dwRetClock]
         call dword ptr [s_dwOrigClock]
         push ecx
         push edx
-        push offset s_aHudScratchClock
         push eax
-        push g_HUDColours.clockColor
-        call ResolveHudColor
-        add esp, 12
+        call ApplyClockHudColor
+        add esp, 4
         pop edx
         pop ecx
-        push s_dwRetClock
+        push dword ptr [s_dwRetClock]
         ret
 	}
 }
